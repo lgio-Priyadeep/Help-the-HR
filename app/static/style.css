@@ -1,0 +1,17 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #f7f8f4; color: #14352c; font: 16px/1.5 system-ui, sans-serif; }
+header { display: flex; align-items: center; gap: 12px; padding: 20px 6%; font-weight: 650; border-bottom: 1px solid #dce3db; }
+#account { margin-left: auto; color: #53645d; font-size: 14px; font-weight: 500; }
+main { margin: 12vh auto 40px; width: min(88%, 590px); }
+.eyebrow { color: #306650; font-size: 12px; font-weight: 700; letter-spacing: .14em; }
+h1 { margin: 0; font: normal clamp(38px, 7vw, 62px)/1.1 Georgia, serif; letter-spacing: -.04em; }
+.intro, .note { color: #57665f; }
+section { margin: 28px 0 14px; padding: 24px; background: white; border: 1px solid #dae0d6; border-radius: 18px; }
+label { font-weight: 600; }
+textarea { width: 100%; margin: 12px 0; padding: 14px; color: inherit; font: inherit; border: 1px solid #bac9c1; border-radius: 10px; resize: vertical; }
+button { background: #155844; color: white; border: 0; padding: 12px 20px; border-radius: 10px; font: inherit; font-weight: 600; cursor: pointer; }
+button span { margin-left: 14px; color: #dcf6ad; }
+button:hover { background: #0c4030; }
+button:focus-visible, textarea:focus { outline: 3px solid #60af91; outline-offset: 3px; }
+[role=status]:not(:empty) { margin-top: 20px; padding-top: 16px; border-top: 1px solid #e1e6de; overflow-wrap: anywhere; }
+.note { font-size: 14px; }

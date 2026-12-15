@@ -1,0 +1,34 @@
+import os
+from pathlib import Path
+
+import psycopg
+from psycopg import sql
+
+ROOT = Path(__file__).parent
+
+
+def connect(role, password_var):
+    return psycopg.connect(host="db", dbname="helpdesk", user=role,
+                           password=os.environ[password_var], connect_timeout=5)
+
+
+def migrate():
+    with connect("postgres", "POSTGRES_PASSWORD") as conn:
+        conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        for role, key in [("migrator", "MIGRATION_PASSWORD"),
+                          ("policy_reader", "APP_DB_PASSWORD"),
+                          ("leave_reader", "MCP_DB_PASSWORD")]:
+            exists = conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchone()
+            command = "ALTER" if exists else "CREATE"
+            conn.execute(sql.SQL("{} ROLE {} LOGIN PASSWORD {}").format(
+                sql.SQL(command), sql.Identifier(role), sql.Literal(os.environ[key])))
+        conn.execute("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
+        conn.execute("GRANT CREATE ON SCHEMA public TO migrator")
+
+    with connect("migrator", "MIGRATION_PASSWORD") as conn:
+        conn.execute((ROOT / "001_foundation.sql").read_text())
+        conn.execute((ROOT / "seed.sql").read_text())
+
+
+if __name__ == "__main__":
+    migrate()

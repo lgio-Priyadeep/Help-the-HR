@@ -1,0 +1,10 @@
+**
+!requirements.txt
+!app/*.py
+!app/providers/*.py
+!app/static/index.html
+!app/static/app.js
+!app/static/style.css
+!db/*.py
+!db/*.sql
+!tests/*.py
