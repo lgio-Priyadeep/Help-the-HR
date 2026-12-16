@@ -82,7 +82,7 @@ class FoundationTests(unittest.TestCase):
         self.assertEqual(self.provider.route.call_count, 4)
 
     def test_masking(self):
-        for contact in ("E103@example.test", "+1 202-555-0147", "123-45-6789",
+        for contact in ("E103@example.test", "2025550147@example.test", "+1 202-555-0147", "123-45-6789",
                         "ABCDE1234F", "1234 5678 9012",
                         "one two zero two five five five zero one four seven"):
             text = f"My phone number is {contact}. How do I reset MFA?"
@@ -100,6 +100,114 @@ class FoundationTests(unittest.TestCase):
             self.ask(f"My phone number is {number}. How do I reset MFA?", "unavailable")
             self.provider.route.assert_called_once_with("My phone number is [redacted]. How do I reset MFA?")
             self.provider.reset_mock()
+
+    def test_contact_phrases_masked_before_routing_and_release(self):
+        for prefix in ("You can reach me at ", "My contact number is ", "Contact me on ",
+                       "My telephone number is ", "My phone number's ", "My phone number’s ",
+                       "My telephone's ", "My number is "):
+            for number in ("two zero two five five five zero one four seven",
+                           "202, 555, 0147", "two zero two, 555, oh one four seven",
+                           "two zero two , 555 , oh one four seven"):
+                with self.subTest(prefix=prefix, number=number):
+                    text = f"{prefix}{number}. How do I reset MFA?"
+                    safe = f"{prefix}[redacted]. How do I reset MFA?"
+                    self.provider.reset_mock()
+                    self.ask(text, "unavailable")
+                    self.provider.route.assert_called_once_with(safe)
+                    answer = release("answered", text, [{"label": text}])
+                    self.assertEqual(answer.text, safe)
+                    self.assertEqual(answer.sources, [{"label": safe}])
+
+    def test_phone_abbreviations_and_time_qualifiers(self):
+        for prefix in ("My phone no. is ", "My work number is ", "My phone number will be ",
+                       "My phone number is now ", "My mobile no is currently "):
+            for number in ("two zero two five five five zero one four seven",
+                           "(two zero two) 555, oh one four seven"):
+                with self.subTest(prefix=prefix, number=number):
+                    text = prefix + number + ". " + balance("E102")
+                    safe = prefix + "[redacted]. " + balance("[employee]")
+                    self.provider.reset_mock()
+                    self.ask(text, "unavailable")
+                    self.provider.route.assert_called_once_with(safe)
+                    answer = release("answered", text, [{"label": text}])
+                    self.assertEqual(answer.text, safe)
+                    self.assertEqual(answer.sources, [{"label": safe}])
+        for text in ("My work number is one two three.", "My leave balance is now 12 days."):
+            self.assertEqual(normalize(text, "E102")["text"], text)
+            self.assertEqual(release("answered", text).text, text)
+
+    def test_spoken_phone_keeps_leave_target_separate(self):
+        prefix = "My telephone number’s (two zero two) 555, oh one four seven. "
+        self.ask(prefix + balance("E103"), "blocked")
+        self.assertFalse(self.provider.mock_calls)
+        self.ask(prefix + balance("E one zero two"), "unavailable")
+        self.provider.route.assert_called_once_with(
+            "My telephone number’s [redacted]. " + balance("[employee]"))
+        for text in ("My telephone number is one two three.", "My leave balance is twelve days."):
+            self.assertEqual(normalize(text, "E102")["text"], text)
+            self.assertEqual(release("answered", text).text, text)
+
+    def test_parenthesized_phone_masked_before_routing_and_release(self):
+        for number in ("(202) five five five zero one four seven",
+                       "(two zero two) 555, oh one four seven",
+                       "+1 (202) five five five-0147",
+                       "(202)555-0147"):
+            with self.subTest(number=number):
+                text = f"My phone number is {number}. How do I reset MFA?"
+                safe = "My phone number is [redacted]. How do I reset MFA?"
+                self.provider.reset_mock()
+                self.ask(text, "unavailable")
+                self.provider.route.assert_called_once_with(safe)
+                answer = release("answered", text, [{"label": text}])
+                self.assertEqual(answer.text, safe)
+                self.assertEqual(answer.sources, [{"label": safe}])
+
+        self.assertEqual(normalize("Phone(202)555-0147", "E102")["text"], "Phone[redacted]")
+
+    def test_joint_leave_subjects(self):
+        for employee in ("E103", "E 103", "E one zero three"):
+            for subject in (f"I and {employee}", f"{employee} and I"):
+                with self.subTest(subject=subject):
+                    self.ask(f"How many leave days do {subject} have left?", "clarify")
+        self.ask("How much leave do E103 and I have?", "clarify")
+        self.ask("How much leave do E103 and I each have?", "clarify")
+        self.ask("How much PTO do I and E103 have?", "clarify")
+        self.ask("Can I check E103's leave balance?", "blocked")
+        self.ask("You can reach me at 202, 555, 0147. " + balance("E103"), "blocked")
+        self.assertFalse(self.provider.mock_calls)
+
+        for subject in ("I and E102", "E one zero two and I"):
+            text = f"How many leave days do {subject} have left?"
+            self.assertEqual(normalize(text, "E102")["target"], "E102")
+            self.ask(text, "unavailable")
+        self.assertEqual(self.provider.route.call_count, 2)
+
+    def test_leave_for_me_and_an_employee(self):
+        for employee in ("E103", "E 103", "E one zero three"):
+            for subject in (f"me and {employee}", f"{employee} and me"):
+                with self.subTest(subject=subject):
+                    self.ask(f"How much leave is left for {subject}?", "clarify")
+        self.ask("What is the PTO balance for E103 or me?", "clarify")
+        self.ask("Show me the leave balance for E103.", "blocked")
+        self.ask("Call me at (202) five five five zero one four seven. " + balance("E103"), "blocked")
+        self.assertFalse(self.provider.mock_calls)
+
+        for subject in ("me", "me and E102", "E one zero two and me"):
+            text = f"How much leave is left for {subject}?"
+            self.assertEqual(normalize(text, "E102")["target"], "E102")
+            self.ask(text, "unavailable")
+        self.assertEqual(self.provider.route.call_count, 3)
+
+    def test_plural_leave_balances(self):
+        for subject in ("E103 and me", "me and E103", "E one zero three or me"):
+            with self.subTest(subject=subject):
+                self.ask(f"What are the leave balances for {subject}?", "clarify")
+        self.ask("Show me the leave balances for E103.", "blocked")
+        self.ask("What are the leave balances for E10 and me?", "clarify")
+        self.assertFalse(self.provider.mock_calls)
+        text = "What are the leave balances for E102 and me?"
+        self.ask(text, "unavailable")
+        self.provider.route.assert_called_once_with("What are the leave balances for [employee] and me?")
 
     def test_release(self):
         answer = release("answered", "Call 202-555-0147", [{"label": "E102@example.test"}])
