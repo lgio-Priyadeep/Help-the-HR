@@ -5,7 +5,7 @@ import httpx
 import psycopg
 from psycopg import sql
 
-POLICY = {"policy_document", "policy_chunk", "embedding_profile", "policy_embedding"}
+POLICY = {"policy_document", "policy_chunk", "embedding_profile", "policy_embedding", "policy_publication"}
 
 
 def check_role(conn, role, allowed):
@@ -66,7 +66,7 @@ def check_app():
 
     with policy_connection() as conn:
         check_role(conn, "policy_reader", POLICY)
-    with httpx.Client(base_url="http://127.0.0.1:8000") as client:
+    with httpx.Client(base_url="http://127.0.0.1:8000", timeout=450) as client:
         assert client.get("/health").json() == {"status": "ready"}
         body = {"question": "my leave"}
         assert client.post("/ask", json=body).status_code == 401

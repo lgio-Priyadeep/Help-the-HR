@@ -15,3 +15,4 @@ button:hover { background: #0c4030; }
 button:focus-visible, textarea:focus { outline: 3px solid #60af91; outline-offset: 3px; }
 [role=status]:not(:empty) { margin-top: 20px; padding-top: 16px; border-top: 1px solid #e1e6de; overflow-wrap: anywhere; }
 .note { font-size: 14px; }
+#mic { background: #e5f1e8; color: #155844; margin-top: 8px; } #mic:hover { background: #d3ead8; } #transcript:not(:empty) { margin-top: 16px; overflow-wrap: anywhere; color: #53645d; }

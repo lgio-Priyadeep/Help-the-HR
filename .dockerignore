@@ -8,3 +8,6 @@
 !db/*.py
 !db/*.sql
 !tests/*.py
+!policies/manifest.json
+!policies/*/*.md
+!mcp_server/*.py

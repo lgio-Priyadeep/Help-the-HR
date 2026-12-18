@@ -1,14 +1,17 @@
+---
+kind: stage
+phase: "02"
+---
 # 02 Foundation — boot the local app
 
 ## Inputs
 
+Apply the [shared handoff rules](../CONTEXT.md).
+
 - Working: Phase 01 is complete in [the phase map](../../CONTEXT.md).
 - Reference: [ARCHITECTURE.md](../../ARCHITECTURE.md), [SCHEMA.md](../../SCHEMA.md), [MVP.md](../../MVP.md), and cases 4–5 in [TASKS.md](../../TASKS.md).
-- Local setup: Docker Compose and a local, untracked `.env` with the selected settings from `.env.example` once created. Use placeholders in tracked files.
-
-## Shared handoff rule
-
-Use repository-root paths for build artifacts and phase-local `output/` for evidence. Follow the phase map’s check format and privacy rules. Phase 01 completion comes from the phase map. Require a passing check for each preceding implementation phase starting at 02. Read this handoff rule at each phase. Keep the commands and fixtures for each check runnable as later phases add services. Keep isolated stub and spy tests separate from live integration checks. For 07–08, read prerequisite checks and write phase evidence in the original workspace. Use the clean checkout for the candidate files, README and execution. Its startup and tests must work without access to any phase evidence. Missing prerequisites, partial results or failed required checks block advancement. When an already verified behavior or prerequisite changes, invalidate checks that depend on it and rerun them in order before advancing. Sign in again as E102 after app restarts.
+- Local setup: Docker Compose and a local, untracked `.env` with the selected settings from `.env.example`. Use placeholders in tracked files.
+- Use [local setup](../../RUNBOOK.md#local-setup) and [foundation checks](../../RUNBOOK.md#automated-checks). Recheck current mounts, build contexts and roles against the running stack when they change.
 
 ## Process
 

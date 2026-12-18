@@ -1,12 +1,17 @@
+---
+kind: stage
+phase: "08"
+---
 # 08 Submission — publish and record
 
 ## Inputs
 
-Apply the [shared handoff rule](../02_foundation/CONTEXT.md#shared-handoff-rule).
+Apply the [shared handoff rules](../CONTEXT.md).
 
 - Working: `../07_verification/output/check.md`, `../../README.md`, the verified repository state, and the default Gemini and voice setup tested in 07.
 - Reference: submission criteria in [MVP.md](../../MVP.md).
 - Before publishing obtain the applicant’s approved GitHub destination, account and visibility, Loom sharing settings, and evaluator access requirements under the assignment instructions. Require authorized access to both services. If missing or incompatible, stop before publishing and record the blocker.
+- Use the [verified candidate requirements](../07_verification/CONTEXT.md#outputs). The README and 07 verdict are generated inputs. Stop if either is absent or the revision differs.
 
 ## Process
 

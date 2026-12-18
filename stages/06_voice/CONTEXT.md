@@ -1,12 +1,17 @@
+---
+kind: stage
+phase: "06"
+---
 # 06 Voice — add spoken interaction
 
 ## Inputs
 
-Apply the [shared handoff rule](../02_foundation/CONTEXT.md#shared-handoff-rule).
+Apply the [shared handoff rules](../CONTEXT.md).
 
 - Working: `../05_guardrails/output/check.md` and the verified text entry point.
 - Reference: [MVP.md](../../MVP.md), [ARCHITECTURE.md](../../ARCHITECTURE.md), and all cases in [TASKS.md](../../TASKS.md).
 - Provide a microphone, audible output, a browser with capture and speech synthesis on localhost, an installed local voice for leave answers, and access to the selected local STT model download.
+- Use [voice checks](../../RUNBOOK.md#voice-checks) with `app/voice.py` and `app/static/app.js`. Integration scope covers synthetic audio and browser stubs. Physical capture and listening require separate evidence.
 
 ## Process
 

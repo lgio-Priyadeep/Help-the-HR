@@ -1,4 +1,17 @@
 services:
+  ollama:
+    profiles: ["local-models"]
+    image: ollama/ollama
+    volumes:
+      - type: bind
+        source: ${HELPDESK_MODELS:-D:/Models/Goaified}/ollama
+        target: /root/.ollama/models
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
   db:
     image: pgvector/pgvector:pg16
     environment:
@@ -24,25 +37,57 @@ services:
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}
       MCP_DB_PASSWORD: ${MCP_DB_PASSWORD:?Set MCP_DB_PASSWORD}
 
+  indexer:
+    build: .
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: ["python", "-m", "db.index"]
+    environment:
+      MIGRATION_PASSWORD: ${MIGRATION_PASSWORD:?Set MIGRATION_PASSWORD}
+      <<: &models
+        MODEL_PROVIDER: ${MODEL_PROVIDER:-gemini}
+        MODEL_NAME: ${MODEL_NAME:-}
+        EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-}
+        EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
+        GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+        OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+        ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+        OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+        GROQ_API_KEY: ${GROQ_API_KEY:-}
+        OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
+
+  mcp:
+    build: .
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: ["uvicorn", "mcp_server.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8001", "--no-access-log"]
+    environment:
+      MCP_SERVICE_SECRET: ${MCP_SERVICE_SECRET:?Set MCP_SERVICE_SECRET}
+      MCP_DB_PASSWORD: ${MCP_DB_PASSWORD:?Set MCP_DB_PASSWORD}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx; assert httpx.get('http://127.0.0.1:8001/mcp').status_code == 401"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
   app:
     build: .
     depends_on:
       migrate:
         condition: service_completed_successfully
+    volumes:
+      - type: bind
+        source: ${HELPDESK_MODELS:-D:/Models/Goaified}/whisper
+        target: /speech
+        read_only: true
     ports:
       - "127.0.0.1:${APP_PORT:-8012}:8000"
     environment:
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}
-      MODEL_PROVIDER: ${MODEL_PROVIDER:-gemini}
-      MODEL_NAME: ${MODEL_NAME:-}
-      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-}
-      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      GROQ_API_KEY: ${GROQ_API_KEY:-}
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
+      MCP_SERVICE_SECRET: ${MCP_SERVICE_SECRET:?Set MCP_SERVICE_SECRET}
+      <<: *models
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 10s

@@ -1,0 +1,21 @@
+{
+  "annual-leave": {
+    "version": "v1", "domain": "HR", "anchor": "entitlement",
+    "topic": "annual leave|vacation|pto",
+    "action": "how many|how much|entitlement|entitled|allowance|allocation",
+    "condition": "full[ -]time",
+    "context": "days day staff employees workers people members employee get gets receive given allowed per each every year annually yearly standard total number annual allotted granted"
+  },
+  "vpn-access": {
+    "version": "v1", "domain": "IT", "anchor": "connection",
+    "topic": "vpn|virtual private network",
+    "action": "connect|access|sign[ -]?in|log[ -]?in|use|join",
+    "context": "client corporate work steps procedure instructions process using sso mfa into through"
+  },
+  "mfa-recovery": {
+    "version": "v1", "domain": "IT", "anchor": "reset",
+    "topic": "mfa|multi[ -]?factor authentication|2fa",
+    "action": "reset|recover|restore|reconfigure|set up again",
+    "context": "got new phone changed changing after switched replaced device lost have just need steps procedure process instructions locked out am using existing factor security portal"
+  }
+}

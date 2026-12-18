@@ -1,12 +1,17 @@
+---
+kind: stage
+phase: "03"
+---
 # 03 Policy RAG — answer from policy sources
 
 ## Inputs
 
-Apply the [shared handoff rule](../02_foundation/CONTEXT.md#shared-handoff-rule).
+Apply the [shared handoff rules](../CONTEXT.md).
 
 - Working: `../02_foundation/output/check.md` and the foundation outputs it verifies.
 - Reference: [ARCHITECTURE.md](../../ARCHITECTURE.md), [SCHEMA.md](../../SCHEMA.md), and cases 1–3, 6 and 8 in [TASKS.md](../../TASKS.md).
 - Live prerequisites: `GEMINI_API_KEY`, local Ollama with both matrix models pulled, and `OLLAMA_BASE_URL` reachable by app and indexer. Use synthetic fixtures only.
+- Use [publication](../../RUNBOOK.md#policy-publication), [automated checks](../../RUNBOOK.md#automated-checks) and [Ollama setup](../../RUNBOOK.md#persistent-model-files). Run the provider matrix and isolated recovery separately. Inspect one scenario at a time.
 
 ## Process
 

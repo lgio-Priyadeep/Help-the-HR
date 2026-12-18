@@ -2,7 +2,8 @@
 
 | Entity | Fields | Relationships and constraints |
 | --- | --- | --- |
-| `policy_document` | `slug`, `title`, `domain`, `version`, `source_path` | Key by slug and version. Source path maps to an app-served Markdown document. Domain is HR or IT. |
+| `policy_document` | `slug`, `title`, `domain`, `version`, `source_path`, `content_hash` | Key by slug and version. The indexer verifies versioned Markdown and stores an immutable section for the citation page. Domain is HR or IT. |
+| `policy_publication` | `profile_id`, `digest`, `chunk_ids`, `cutoff` | Key by profile and digest of active policies and calibration inputs. Require the exact chunk set, every vector and an inclusive double precision cutoff. |
 | `policy_chunk` | `chunk_id`, document key, `section_anchor`, `ordinal`, `body` | Many chunks per version. Use stable chunk IDs and unique document section/ordinal. |
 | `embedding_profile` | `profile_id`, `provider`, `model`, `dimensions` | Unique provider/model/dimensions tuple. Use 768 dimensions for the supported defaults. |
 | `policy_embedding` | `chunk_id`, `profile_id`, `embedding` | One vector per chunk and profile. Enforce `vector(768)` and validate query vectors against the same profile. Publish a document version for a profile after all its vectors are written. |

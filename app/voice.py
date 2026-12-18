@@ -1,0 +1,47 @@
+"""Local, bounded audio decoding. Never write uploads to disk."""
+import io
+from fractions import Fraction
+from threading import Lock
+
+from fastapi import HTTPException
+
+MAX_BYTES = 5 * 1024 * 1024
+MAX_SECONDS = 30
+_model = None
+_lock = Lock()
+
+
+def decode(data):
+    import av
+    import numpy as np
+
+    try:
+        with av.open(io.BytesIO(data), options={"protocol_whitelist": "pipe,custom"}) as source:
+            if len(source.streams.audio) != 1 or source.streams.video:
+                raise ValueError
+            elapsed = Fraction()
+            converter = av.AudioResampler(format="s16", layout="mono", rate=16000)
+            parts = []
+            for frame in source.decode(audio=0):
+                elapsed += Fraction(frame.samples, frame.sample_rate)
+                if elapsed > MAX_SECONDS:
+                    raise HTTPException(413, "Please record at most 30 seconds or type your question.")
+                frame.pts = None
+                parts.extend(f.to_ndarray().flatten() for f in converter.resample(frame))
+            parts.extend(f.to_ndarray().flatten() for f in converter.resample(None))
+            return np.concatenate(parts).astype(np.float32) / 32768
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(422, "Audio could not be decoded. Please type your question.") from None
+
+
+def transcribe(samples):
+    global _model
+    from faster_whisper import WhisperModel
+    with _lock:
+        if _model is None:
+            _model = WhisperModel("/speech/small.en", device="cpu", compute_type="int8",
+                                  local_files_only=True, cpu_threads=2)
+        segments, _ = _model.transcribe(samples, language="en", beam_size=3, condition_on_previous_text=False)
+        return " ".join(s.text.strip() for s in segments).strip()

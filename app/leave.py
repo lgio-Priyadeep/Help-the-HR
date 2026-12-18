@@ -1,0 +1,92 @@
+"""Self-service admission, bounded MCP transport and strict response validation."""
+import asyncio
+import os
+import re
+from datetime import datetime, timezone
+from decimal import Decimal
+
+import httpx
+
+from app.policy import LEAVE, SCOPE
+
+
+def make_lookup():
+    secret = os.environ.get("MCP_SERVICE_SECRET", "").strip()
+    if not secret:
+        raise ValueError("Set MCP_SERVICE_SECRET")
+
+    async def call(actor, target, year):
+        from mcp import ClientSession
+        from mcp.client.streamable_http import streamable_http_client
+
+        headers = {"Authorization": "Bearer " + secret}
+        async with asyncio.timeout(8), httpx.AsyncClient(headers=headers, timeout=5, trust_env=False) as http:
+            async with streamable_http_client("http://mcp:8001/mcp", http_client=http) as (reader, writer, _):
+                async with ClientSession(reader, writer) as session:
+                    await session.initialize()
+                    result = await session.call_tool("get_leave_balance", {
+                        "actor": actor, "target": target, "year": year})
+                    return result.model_dump(by_alias=True, exclude_none=True)
+
+    return lambda actor, target, year: asyncio.run(call(actor, target, year))
+
+
+def validate(envelope, year):
+    failed = {"status": "unavailable"}
+    if (not isinstance(envelope, dict) or "error" in envelope
+            or envelope.get("isError", False) is not False):
+        return failed
+    data = envelope.get("structuredContent")
+    if data == {"status": "denied"}:
+        return {"status": "blocked"}
+    if data == {"status": "missing"}:
+        return {**failed, "reason": "missing"}
+    if not isinstance(data, dict) or set(data) != {"status", "year", "remaining_days", "updated_at"}:
+        return failed
+    days, stamp = data["remaining_days"], data["updated_at"]
+    if (data["status"] != "ok" or type(data["year"]) is not int or data["year"] != year
+            or type(days) not in (int, float, Decimal) or not isinstance(stamp, str)):
+        return failed
+    days = Decimal(str(days))
+    try:
+        updated = datetime.fromisoformat(stamp)
+    except ValueError:
+        return failed
+    if not days.is_finite() or days < 0 or updated.utcoffset() is None:
+        return failed
+    amount = format(days.normalize(), "f")
+    return {"status": "answered", "excerpt": f"You have {amount} days of annual leave remaining for {year}.",
+            "sources": [{"label": "Employee leave records", "updated_at": stamp}]}
+
+
+PERIOD = re.compile(r"\b(?:(?:for|in) )?((?:last|previous|next|this|current) year|[0-9]{4})\b")
+# Only admit recognized balance vocabulary after resolving the time period.
+WORDS = set(("a the please can could would you tell show check get me i my own for myself and "
+             "what s is are how much many do does have has left remaining available unused days "
+             "annual leave pto employee balance balances in of this current now still personal").split())
+
+
+def resolve_leave(state, lookup):
+    text = state["text"].lower()
+    clarify = {"status": "clarify"}
+    if not LEAVE.search(text):
+        return clarify if SCOPE.search(text.replace("[employee]", "")) else {"status": "out_of_scope"}
+    if not state.get("target") or state["target"] != state["actor"]:
+        return clarify
+    year = datetime.now(timezone.utc).year
+    offsets = {"last year": -1, "previous year": -1, "next year": 1, "this year": 0, "current year": 0}
+    years = {year + offsets[p] if p in offsets else int(p) for p in PERIOD.findall(text)}
+    if len(years) > 1:
+        return clarify
+    text = PERIOD.sub("", text).strip()
+    text = re.sub(r"^(?:my (?:phone|telephone) number is )?\[redacted\][., ]+", "", text)
+    if re.search(r"\b(?:and|or)\s*$", text.strip(" ?.!")):
+        return clarify
+    if set(re.findall(r"\w+", text)) - WORDS:
+        return clarify
+    if not (re.search(r"\b(?:balances?|left|remaining|unused|available)\b", text)
+            or re.fullmatch(r"(?:show |check )?my (?:annual )?(?:leave|pto)[?.! ]*", text)):
+        return clarify
+    if years and year not in years:
+        return {**clarify, "reason": "period"}
+    return validate(lookup(state["actor"], state["target"], year), year)

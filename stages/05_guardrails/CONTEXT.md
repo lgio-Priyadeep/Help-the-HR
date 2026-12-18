@@ -1,11 +1,16 @@
+---
+kind: stage
+phase: "05"
+---
 # 05 Guardrails — verify trust boundaries
 
 ## Inputs
 
-Apply the [shared handoff rule](../02_foundation/CONTEXT.md#shared-handoff-rule).
+Apply the [shared handoff rules](../CONTEXT.md).
 
 - Working: `../04_employee-mcp/output/check.md` and both data branches.
 - Reference: [MVP.md](../../MVP.md), [ARCHITECTURE.md](../../ARCHITECTURE.md), [SCHEMA.md](../../SCHEMA.md), and all cases in [TASKS.md](../../TASKS.md).
+- Use [regression commands](../../RUNBOOK.md#automated-checks) and `tests/test_matrix.py`. Integration scope covers both data branches. Inspect provider payloads, traces and logs in memory. A marker search alone is insufficient.
 
 ## Process
 

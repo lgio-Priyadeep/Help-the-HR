@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Employee helpdesk</title>
-  <link rel="stylesheet" href="/static/style.css">
-  <script src="/static/app.js" defer></script>
+  <link rel="stylesheet" href="/static/style.css?v=voice1">
+  <script src="/static/app.js?v=voice1" defer></script>
 </head>
 <body>
   <header>
@@ -27,10 +27,12 @@
         <label for="question">Your question</label>
         <textarea id="question" rows="4" placeholder="Type your question here…"></textarea>
         <button>Ask helpdesk <span aria-hidden="true">→</span></button>
+        <button id="mic" type="button">Record question</button>
       </form>
+      <div id="transcript"></div>
       <div role="status" aria-live="polite"></div>
     </section>
-    <p class="note">Demo accounts use fictional data. Policy and leave answers aren’t connected yet.</p>
+    <p class="note">Demo accounts use fictional data. Check the cited policy for details.</p>
   </main>
 </body>
 </html>

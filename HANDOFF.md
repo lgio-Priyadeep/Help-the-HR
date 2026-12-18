@@ -1,0 +1,66 @@
+# Helpdesk development handoff · 19 December 2026
+
+## Start on a new machine
+
+Check out the development checkpoint on `codex/helpdesk-handoff` or its merged successor. Record `git rev-parse HEAD` and `git status --short --branch`. The older base `6515479` lacks the policy, leave and voice work. Use the [portable setup](RUNBOOK.md#portable-first-run) before running any live inference.
+
+**Phase 03 is open.** The original workspace passed Phase 02. Private verdicts, database data, model files, browser profiles, recordings and credentials are excluded from Git. Reproduce [Phase 02](stages/02_foundation/CONTEXT.md) locally before claiming any later pass. A fresh clone should show local gate 02 and project phase 03. Follow the [phase map](CONTEXT.md) and [evidence rules](stages/CONTEXT.md). Use the [check template](_templates/check.md) in each ignored stage output folder. Never copy the original .env or attach raw logs.
+
+## First debugging task
+
+Reproduce [Phase 03](stages/03_policy-rag/CONTEXT.md) case 1 with Qwen routing and selection plus Gemini embeddings. The last run returned `unavailable` with no citation. The expected answer is 20 days with the complete section at `/policies/annual-leave/v1#entitlement`.
+
+| Observation on 18 December | Interpretation |
+| --- | --- |
+| Windows native Ollama 0.40.24 CPU, 7.3 GiB visible host RAM, 529 MiB free after load | The bounded 2,048-context probe returned valid JSON in 55.52 s including 40.28 s load. Docker with 3.49 GiB had repeatedly timed out. Prefer a host with enough spare memory for inference and the stack together. |
+| Two transactional index checks rolled back | Both reused three v1 IDs with zero document and calibration calls. Gemini Embedding 2 cutoff was 0.8210741708101819. Calibrate on the new host and record actual results. |
+| HTTP 200 from Qwen routing after about 100 s | No selector call was observed. The temporary app was removed before its failure detail was collected. HTTP success alone cannot establish a valid route. |
+| Separate Gemini query after Ollama shutdown | Passed the 768-number and norm checks. The concurrent failure remains unexplained. |
+
+Before retrying, add temporary sanitized diagnostics around route validation in [app/graph.py](app/graph.py), readiness, embedding, ranking and selection in [app/policy.py](app/policy.py). The graph catches exceptions and returns a generic status. Report only fixed stage names, elapsed time, exception class and numeric HTTP status. Distinguish an unready index from an exception. Test simulated failures and redaction first. Keep the app container until the result is recorded. Never include exception strings, request bodies, URLs with keys, model output, employee data or raw audio. Use the [provider sequence](RUNBOOK.md#portable-provider-matrix) and stop at the first failed prerequisite.
+
+## Remaining acceptance work
+
+1. Verify Gemini cold publication and reuse, mixed case 1, all-local parity, restored Gemini reuse and isolated live recovery. Use the full Phase 03 contract for thresholds, citation versions, repair and invalid vectors.
+2. Repeat [employee MCP](stages/04_employee-mcp/CONTEXT.md) and [guardrails](stages/05_guardrails/CONTEXT.md) in order. Verify provider payloads, traces and failures with synthetic markers. A log search alone is insufficient.
+3. Complete [physical voice checks](stages/06_voice/CONTEXT.md) including microphone denial, cancellation, masking, audible local playback and no lookup for blocked speech.
+4. Follow [clean verification](stages/07_verification/CONTEXT.md) with observed [acceptance cases](TASKS.md) and the candidate README. [Submission](stages/08_submission/CONTEXT.md) remains separate and requires approval.
+
+## Historical scope
+
+The following five waves preceded the native retry. They document partial integration results on the original Windows host. They do not establish acceptance on another host.
+
+## Wave ledger
+
+| Wave | What was exercised | Finding, action and result |
+| --- | --- | --- |
+| 1 · Resume and baseline | Rebuilt the workspace stack, unit discovery, DB roles, live HTTP, private MCP, leave and Gemini policy checks. Inspected the actual Edge DOM. | Earlier tabs displayed a balance without its source. Versioned asset URLs and a fresh load resolved it. E102 showed 12 days and Employee leave records with the full UTC timestamp. Six Gemini cases passed. The original discovery count of 59 included six repetitions, corrected in wave 5. |
+| 2 · Browser regression | Added tests/browser_ui.js and tests/browser_ui.ps1 using the project agent-browser launcher. | 12/12 assertions passed. Local-only employee speech, no remote employee playback, login clearing, late response suppression after refusal and re-login, masked transcript, inert markup, source clearing and typed fallback after mic denial. Network and speech were controlled in the tab. |
+| 3 · Isolated databases | Ran tests/policy_isolated.ps1 and tests/leave_isolated.ps1 in separate disposable Compose projects. | Both exited 0. Vector threshold equality, filtering, invalid vectors and publication repair passed. Leave worked without a ready index. Zero and half-day results, missing record, timeout, fixture restoration, private role and token checks passed. A stopped MCP service left policy answers usable. Both test databases were removed. These runs preceded the final short-period parsing change. |
+| 4 · Model persistence and speech | Ran tests/prepare_whisper.ps1, tests/model_storage.ps1 and tests/voice_live.ps1. | Whisper weight hash and Ollama manifest/blob checks passed. All seven synthetic Windows utterances passed through the real HTTP voice endpoint, local STT and configured graph. No targeted log markers matched. Ollama list/show verified installed models only. |
+| 5 · Final integration | Compose config, build and health, git diff --check, JS syntax, pip check, Python discovery, live DB, session, private MCP, leave, policy, Edge, speech and log checks. | **0 failed groups**. Replaced six duplicated test executions with six distinct voice regressions. 59 Python tests passed, 6/6 Gemini policy cases passed, 12/12 controlled Edge assertions passed and 7/7 synthetic speech cases passed. Both roles checked against seven tables. Migration and indexer exited 0. Zero matches for selected log markers. Windows line-ending notices and a disabled pip cache warning were nonfatal. No sixth wave. |
+
+### Acceptance findings
+
+| TASKS | Observed outcome and scope |
+| --- | --- |
+| 1, 2 | Annual entitlement returned 20 days, VPN returned the policy procedure. Citations resolved to the exact versioned sections. The held-out entitlement paraphrase passed too. |
+| 3 | Synthetic MFA speech was answered with MFA Recovery. Physical mic and audible playback remain open. |
+| 4 | Explicit E102 and implicit self reads agreed on 12 days and source time with the independent database read. The self voice fixture passed. |
+| 5 | Foreign read was blocked. The forged actor field was rejected. The spoken foreign case was blocked too. |
+| 6 | Contact masking, the MFA citation and a visible masked transcript passed. No raw synthetic contact was needed in the handoff. |
+| 7, 8 | The unrelated request was refused. Missing policy evidence returned HR guidance without a citation. |
+| 9, 10 | The deterministic graph tests blocked overrides before provider or lookup dispatch. Synthetic spoken self and foreign overrides were blocked. Physical audio behavior remains open. |
+
+## Fixes and decisions
+
+- **Provider failures.** Before the fix, mocked transient requests failed immediately. One retry was insufficient during consecutive HTTP 503 responses. app/providers/__init__.py permits one retry on selected transport and server errors, with a third attempt only on 503, using a 60-second retry-start budget per operation. A 429 needs a short explicit Retry-After. No provider switching. Logs record operation, error class or status, and attempt. Repeated live sweeps previously hit 429. A later, spaced run recovered from consecutive 503s. An outage may still produce unavailable. Tests live in tests/test_recovery.py.
+- **Policy.** The prior local policy work is in app/catalog.py, app/policy.py, db/002_policy.sql, db/index.py and policies/. Verified complete cited sections and abstention. Fixed embedding count and index association checks. A masked employee placeholder no longer makes an unrelated question an HR query. See tests/test_policy.py and tests/test_adapters.py.
+- **Leave.** app/leave.py, mcp_server/main.py, app/graph.py, app/main.py and Compose implement a private Streamable HTTP service with Bearer authentication, current UTC year and strict self target. Server uses a parameterized read-only query. Client validates the structured result and rejects error envelopes. Missing data gives HR guidance, outages give retry guidance. Source timestamps are parsed and normalized before display to prevent fractional seconds from being masked as a phone. Short explicit-year requests are covered. Tests include tests/test_leave.py, tests/test_private.py, tests/leave_live.py and tests/private_live.py.
+- **Voice and UI.** app/voice.py and POST /voice use in-memory decoding, a 5 MiB upload limit, a 30-second decoded limit, local faster-whisper and session revalidation. The UI caps recording at 29 seconds. It speaks the released text, requires a local English voice for leave data and suppresses superseded results. Tests cover exact and over-limit audio, expiry, failed STT, malformed IDs, override ordering, contact masks and typed parity. tests/test_matrix.py holds shared fixtures. tests/test_voice.py adds voice-only coverage.
+- **Storage.** HELPDESK_MODELS defaults to `D:/Models/Goaified`. The `ollama` folder holds Qwen3 4B and nomic-embed-text. The `whisper/small.en` folder holds the English speech model. The app mounts the latter read-only at /speech. The download helper pins the Whisper revision and checks the weight hash. The Ollama setup verified every referenced blob against the manifests before and after replacing the container. The weights are outside Docker storage, OneDrive and the Git checkout. Do not remove these directories, repull weights blindly or put models in the repository.
+- **Cleanup.** The browser was closed. The main Compose stack was stopped, preserving the app images and unstop-goaified_data. Removed the temporary Ollama container and its downloaded runtime image, the leaveprototype volume/network, 14 prototype or isolated image tags and 18 session scratch entries. The earlier disposable Linux model copy was removed with its container. No global Docker prune, no changes to unrelated projects and no deletion of the persistent model folders. Docker Desktop itself was left available.
+
+## Ollama resource observations
+
+The older phase record passed before the provider and environment changes. The earlier Docker attempt failed on the original machine. Docker saw about 3.5 GiB RAM on a host with about 7.3 GiB visible memory. Qwen initially failed allocating memory. Mapping directly from the Windows mount timed out at 420 seconds. A temporary Linux copy plus memory mapping produced one tiny response after 6m40s. A mixed request then spent 5m on routing and timed out after 12m on selection. A two-thread test timed out at 8m20s. Experimental settings and temporary copies were reverted. Repeating the same expensive run on the same constrained host is unlikely to help.

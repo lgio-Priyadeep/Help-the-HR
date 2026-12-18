@@ -15,6 +15,7 @@ def balance(employee):
 
 class FoundationTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch("app.main.make_lookup", return_value=None))
         self.provider = Mock()
         self.provider.route.return_value = {"intent": "leave"}
         with patch("app.main.create_providers", return_value=self.provider):
@@ -220,7 +221,7 @@ class FoundationTests(unittest.TestCase):
 
     def test_router_contract(self):
         for intent, status in [("refusal", "out_of_scope"), ("clarification", "clarify"),
-                               ("leave", "unavailable"), ("policy", "unavailable"),
+                               ("leave", "unavailable"), ("policy", "clarify"),
                                ("unexpected", "unavailable")]:
             self.provider.route.return_value = {"intent": intent}
             self.ask("my leave", status)
@@ -238,10 +239,9 @@ class ProviderTests(unittest.TestCase):
             cfg = create_providers({"GEMINI_API_KEY": "stub", **optional})
             self.assertEqual((cfg.provider, cfg.model), ("gemini", "gemini-3.5-flash-lite"))
             self.assertEqual((cfg.embedding_provider, cfg.embedding_model), ("gemini", "gemini-embedding-2"))
-            result = build_graph(cfg).invoke({"actor": "E102", "question": "my leave"})
+            with patch("httpx.post", side_effect=TimeoutError):
+                result = build_graph(cfg).invoke({"actor": "E102", "question": "my leave"})
             self.assertEqual(result["answer"].status, "unavailable")
-            with self.assertRaises(NotImplementedError):
-                cfg.embed("test")
 
     def test_selection(self):
         for settings in ({}, {"MODEL_PROVIDER": "unknown"}, {"MODEL_PROVIDER": "ollama"},

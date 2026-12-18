@@ -1,0 +1,94 @@
+// Run only in a disposable browser tab via tests/browser_ui.ps1.
+// Exercise the served client with controlled timing, speech and network stubs.
+(async () => {
+  let checks = 0;
+  const assert = (ok, label) => {
+    if (!ok) throw new Error(label);
+    checks++;
+  };
+  const answer = {
+    status: "answered", text: "You have 12 days of annual leave remaining.",
+    transcript: "Leave for [employee]",
+    sources: [{label: "Employee leave records", updated_at: "2026-12-16T03:25:10.123456+00:00"}]
+  };
+  const refusal = {status: "out_of_scope", text: "HR or IT only.", sources: []};
+  const spoken = [];
+  let cancels = 0;
+  let voices = [{lang: "en-US", localService: false}];
+  const NativeUtterance = window.SpeechSynthesisUtterance;
+  const nativeFetch = window.fetch;
+  const media = navigator.mediaDevices;
+  const nativeMic = media.getUserMedia;
+  const synth = window.speechSynthesis;
+  const say = synth.speak;
+  const cancel = synth.cancel;
+  const list = synth.getVoices;
+  const reply = (body, status = 200) => new Response(JSON.stringify(body), {status});
+  const payload = new Blob(["fixture"], {type: "audio/wav"});
+  const clean = () => !output.textContent.includes("12 days") &&
+    !output.textContent.includes("Employee leave records") && !transcript.textContent;
+  const defer = () => {
+    let finish;
+    window.fetch = () => new Promise(resolve => { finish = resolve; });
+    const response = send("/voice", payload);
+    return async () => { finish(reply(answer)); await response; };
+  };
+  try {
+    window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+    synth.getVoices = () => voices;
+    synth.speak = msg => spoken.push(msg);
+    synth.cancel = () => { cancels++; };
+    setAccount("E102");
+    window.fetch = async () => reply(answer);
+    await send("/voice", payload);
+    assert(output.textContent.includes(answer.sources[0].updated_at), "source timestamp");
+    assert(transcript.textContent.includes("[employee]"), "masked transcript");
+    assert(!spoken.length, "remote voice must never receive a record");
+    voices = [{lang: "en-GB", localService: true}];
+    await send("/voice", payload);
+    assert(spoken.length === 1 && spoken[0].voice === voices[0] && spoken[0].text === answer.text,
+           "only the released answer goes to a local voice");
+    const before = cancels;
+    window.fetch = async () => reply({}, 401);
+    await send("/ask", {});
+    assert(clean() && form.hidden && !login.hidden && cancels > before, "expiry clears playback and record");
+    setAccount("E102");
+    const late = defer();
+    window.fetch = async () => reply(refusal);
+    await send("/ask", {});
+    await late();
+    assert(clean() && output.textContent === refusal.text && spoken.length === 1, "late balance after refusal");
+    const delayed = defer();
+    window.fetch = async () => reply({}, 401);
+    await send("/ask", {});
+    window.fetch = async () => reply({employee_id: "E102"});
+    await send("/login", {});
+    await delayed();
+    assert(clean() && !form.hidden && !output.textContent && spoken.length === 1, "late response after login");
+    window.fetch = async () => reply({...refusal, text: "<b>fixture</b>",
+      sources: [{label: "unsafe", link: "https://example.invalid/"}]});
+    await send("/ask", {});
+    assert(!output.querySelector("b,a") && output.textContent.includes("<b>"), "inert output");
+    window.fetch = async () => reply({...answer, sources: [{label: "Policy", link: "/policies/test/v1#days"}]});
+    await send("/ask", {});
+    assert(!!output.querySelector("a"), "citation present");
+    window.fetch = async () => reply({...refusal, status: "insufficient_evidence"});
+    await send("/ask", {});
+    assert(!output.querySelector("a") && clean(), "abstention clears citation");
+    media.getUserMedia = async () => { throw new Error("denied"); };
+    await mic.onclick();
+    assert(output.textContent.includes("Microphone unavailable"), "microphone denial");
+    window.fetch = async () => reply(refusal);
+    await send("/ask", {});
+    assert(output.textContent === refusal.text && !form.hidden, "typed fallback");
+    return "PASS " + checks + " browser assertions";
+  } finally {
+    clearResult();
+    window.fetch = nativeFetch;
+    media.getUserMedia = nativeMic;
+    window.SpeechSynthesisUtterance = NativeUtterance;
+    synth.speak = say;
+    synth.cancel = cancel;
+    synth.getVoices = list;
+  }
+})()

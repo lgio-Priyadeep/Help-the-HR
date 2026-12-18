@@ -1,11 +1,16 @@
+---
+kind: stage
+phase: "04"
+---
 # 04 Employee MCP — read leave through MCP
 
 ## Inputs
 
-Apply the [shared handoff rule](../02_foundation/CONTEXT.md#shared-handoff-rule).
+Apply the [shared handoff rules](../CONTEXT.md).
 
 - Working: `../03_policy-rag/output/check.md`, the running app and the seeded Postgres database.
 - Reference: [ARCHITECTURE.md](../../ARCHITECTURE.md), [SCHEMA.md](../../SCHEMA.md), and cases 1 and 4–5 in [TASKS.md](../../TASKS.md).
+- Use [MCP checks](../../RUNBOOK.md#mcp-and-authenticated-leave) with `app/leave.py` and `mcp_server/main.py`. Integration scope covers the seeded reader and session identity.
 
 ## Process
 

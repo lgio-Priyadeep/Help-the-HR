@@ -1,0 +1,121 @@
+# Helpdesk runbook — setup and test commands
+
+Run commands from the repository root. Select the section linked by your [phase](CONTEXT.md). The phase contract defines acceptance.
+
+## Portable first run
+
+Use Git, Python 3.12 and Docker with Linux containers and Compose v2 on Windows, macOS or Linux. Use `python3` or `py -3.12` wherever the host command is named differently. Run from the checkout root. Use a dedicated project directory with no existing Compose data. If another checkout has the same folder name, choose a unique `COMPOSE_PROJECT_NAME` in the new .env before starting services. Avoid inherited provider overrides. PowerShell 7.4+ (`pwsh`) works across platforms for the isolated database scripts and model helpers.
+
+```sh
+git status --short --branch
+docker compose version
+python -I _tools/check_context.py
+python -I _tools/init_demo.py
+docker compose config --quiet
+docker compose build
+docker compose run --rm --no-deps app python -m unittest discover
+```
+
+The initializer refuses to overwrite .env. It creates five independent secrets, points at a private model folder under your home directory and selects the Compose Ollama hostname. Use `--models "/absolute/path/to/models"` on first run to reuse an external store. Share that path with Docker. Manual setup is below. The unit suite needs no provider key or speech weights. Builds may fetch dependencies. To test the database without live inference run both isolated scripts below before adding keys.
+
+```sh
+pwsh -NoProfile -File tests/policy_isolated.ps1
+pwsh -NoProfile -File tests/leave_isolated.ps1
+```
+
+These scripts build random Compose projects and remove their own volumes. Never set DISPOSABLE on the main project. Never use `down -v` on it. Use `docker compose stop` to preserve demo data. Keep .env private and avoid printing expanded Compose configuration.
+
+## Portable provider matrix
+
+Live requests use synthetic data and may consume quota. Set GEMINI_API_KEY privately in .env. Leave all model and embedding overrides blank. Start with MODEL_PROVIDER=gemini. Each time you change settings repeat these commands, including the separate publication check.
+
+```sh
+docker compose config --quiet
+docker compose up --build -d --wait
+docker compose ps -a
+docker compose logs --tail 12 indexer
+docker compose run --rm --no-deps indexer
+```
+
+Require healthy db, mcp and app and exit 0 for migrate and indexer. If Compose reports an exited one-shot service, inspect its exit code. Check the publication digest, IDs and cutoff for both runs. Expect three document and four calibration calls on an empty profile and zero of both on reuse. Record the outputs locally without credentials. Sign in after every restart. Run the [foundation checks](stages/02_foundation/CONTEXT.md) and [automated checks](#automated-checks) for the baseline.
+
+For the portable local runtime set OLLAMA_BASE_URL=http://ollama:11434. Use the [model setup](#persistent-model-files) once. Check the listed models before pulling anything. Run this from the app network before changing providers.
+
+```sh
+docker compose run --rm --no-deps app python -m tests.ollama_probe
+```
+
+Require valid JSON within 150 seconds. Compare the printed digests with the original Qwen `359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7` and Nomic `0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f`. Tags can move. Record any difference and re-establish the affected baselines in isolation. Never assume a changed model is equivalent. If using a native server instead, use a container-reachable private URL and skip the Compose Ollama service. Container localhost addresses the container itself.
+
+| Order | Local .env settings before repeating startup | Live check after reuse |
+| --- | --- | --- |
+| 1 | Gemini default | `docker compose exec -T app python -m tests.policy_live` |
+| 2 | MODEL_PROVIDER=ollama, EMBEDDING_PROVIDER=gemini, retain Gemini key | `docker compose exec -T app python -m tests.policy_live mixed` |
+| 3 | MODEL_PROVIDER=ollama, blank embedding override and all hosted keys | `docker compose exec -T app python -m tests.policy_live` |
+| 4 | Restore Gemini and its key, clear overrides | Repeat step 1 and verify the original publication is reused |
+
+Stop on failure, retain sanitized diagnostics per [handoff](HANDOFF.md), then restore Gemini even if a step failed. For Compose-managed models after the matrix run `docker compose stop ollama` then `pwsh -NoProfile -File tests/policy_isolated.ps1 -Live -StoredModels`. Never have two writers to the model folder. For native recovery set OLLAMA_BASE_URL in the calling shell and use `-Live` alone. Follow the [full contract](stages/03_policy-rag/CONTEXT.md) for the isolated cases and acceptance criteria.
+
+## Local setup
+
+The FastAPI demo uses in-memory E102 sessions and a LangGraph text workflow. The policy branch retrieves Annual Leave, VPN Access and MFA Recovery from a calibrated pgvector index. It checks the selected passage and returns the complete section with a versioned link. The private MCP service reads the current UTC year’s balance for the signed-in employee. Voice uploads use local faster-whisper before the same graph. The browser uses a local voice for employee records or falls back to text.
+
+For a fresh local setup, copy `.env.example` to `.env` and replace all four database passwords and MCP_SERVICE_SECRET with distinct random values. Replace the Windows example HELPDESK_MODELS with a persistent absolute host path outside the checkout and create its whisper and ollama subdirectories. For local transcription run `pwsh -NoProfile -File tests/prepare_whisper.ps1` with the hf CLI installed. The app mounts the whisper subfolder read-only. Set a real Gemini key or choose a [provider](ARCHITECTURE.md#model-providers). Shell settings take precedence. For local Ollama, pull `qwen3:4b` and `nomic-embed-text`, set `MODEL_PROVIDER=ollama` and check that containers can reach `OLLAMA_BASE_URL`. Clear unused keys and model overrides. Run `docker compose up --build -d --wait`, wait for app, MCP and db health and check `docker compose logs indexer` for publication. Open [the local demo](http://127.0.0.1:8012/) using the configured `APP_PORT`. Sign in again after an app restart. At the UTC year rollover rerun `docker compose run --rm --no-deps migrate` with the database running.
+
+## Policy publication
+
+After a provider switch run `docker compose up -d`. If indexing fails, correct the setup and run `docker compose run --rm --no-deps indexer`. The next policy request checks readiness again. Login and other routes stay up during indexing. Keep old Markdown files and publish a new version for any change to document text, path, anchor, chunking or document embedding format. Update the manifest and rebuild. Bump the calibration version in `app/catalog.py` for query formatting changes. Use a distinct embedding model ID for incompatible revisions.
+
+## Automated checks
+
+Local verification records are in each phase’s ignored `output/check.md`. Reproduce the checks from the root with the stack running. The last command uses live models and synthetic questions.
+
+```sh
+docker compose exec -T app python -m unittest discover -v
+docker compose run --rm --no-deps migrate python -m tests.live db
+docker compose exec -T app python -m tests.live
+docker compose exec -T app python -m tests.policy_live
+```
+
+For the routing-only switch, set `MODEL_PROVIDER=ollama` and `EMBEDDING_PROVIDER=gemini`, run `docker compose up -d` and append `mixed` to the last command. For local-only checks clear the hosted keys and embedding override, restart Compose and run the full suite. Restore Gemini defaults afterward.
+
+Run `pwsh -NoProfile -File tests/policy_isolated.ps1` for disposable database checks. For a host Ollama server reachable via the shell’s `OLLAMA_BASE_URL` (default `http://host.docker.internal:11434`), repeat with `-Live` to test interrupted publication, recovery and versioned links. Each invocation creates and removes its own project. For Compose-managed weights follow [Persistent model files](#persistent-model-files) instead.
+
+## Persistent model files
+
+The optional Compose service uses the ollama subfolder of HELPDESK_MODELS. The original Windows machine uses `D:/Models/Goaified/ollama`. Set `HELPDESK_MODELS` in the local .env to another absolute host path if needed. Keep this directory outside the checkout and Docker storage. Docker cache, image and volume cleanup leave the bind-mounted files in place. Keep a separate backup for disk loss. Reuse the same root for local speech models under `whisper`.
+
+Run once on a new machine, skipping pulls for models already present. The service has no published ports.
+
+```powershell
+docker compose up -d --wait ollama
+docker compose exec -T ollama ollama list
+docker compose exec -T ollama ollama pull nomic-embed-text
+docker compose exec -T ollama ollama pull qwen3:4b
+pwsh -NoProfile -File tests/model_storage.ps1
+```
+
+On the December 2026 host, Docker had about 3.5 GiB available and mixed inference timed out. Check available memory and model loading before retrying. Use a better provisioned runtime if necessary. A storage check verifies files only. Never run two Ollama writers on the same folder.
+
+For the Compose service use `OLLAMA_BASE_URL=http://ollama:11434`. Keep the service running while using it. With Gemini as the demo default, run `pwsh -NoProfile -File tests/policy_matrix.ps1` to check mixed and local models in separate app containers. If mixed inference fails the matrix skips the local sweep. Record it as untested. For recovery checks run `docker compose stop ollama` and run `pwsh -NoProfile -File tests/policy_isolated.ps1 -Live -StoredModels` to reuse the same files in the isolated stack.
+
+Gemini generation and embedding calls retry once on transport interruptions, 408 and transient 5xx responses. A repeated 503 allows one final attempt after three seconds. Retry starts are limited to a 60-second window per call. A 429 requires an explicit short Retry-After. Longer or unrecognized delays stop the retry. Only operation, status or exception class, and attempt are logged. A retry can incur an additional provider charge.
+
+## MCP and authenticated leave
+The app derives the employee from the login session and only submits a canonical self target and current UTC year to the private MCP service. Requests use Streamable HTTP on the Compose network, with a Bearer secret and an eight-second call deadline. The server revalidates access and uses only the leave reader role. Set a unique random MCP_SERVICE_SECRET in .env. Keep both the secret and all database credentials out of Git. The app remains available for policy questions when MCP is stopped.
+
+Run the following commands from the root to check the application, independent database timestamp and self-service authorization. The last command uses its own random Compose project and drops only that project’s fixtures.
+
+```powershell
+docker compose exec -T mcp python -m tests.private_live
+docker compose run --rm --no-deps migrate python -m tests.leave_live live
+pwsh -NoProfile -File tests/leave_isolated.ps1
+```
+
+## Voice checks
+
+The app reads small.en from /speech/small.en. Use localhost with a microphone and browser speech synthesis. Typed questions work without a microphone or model. The server rejects uploads above 5 MiB or 30 decoded seconds and does not save recordings. Only the released answer is spoken. A local English voice is required for leave records.
+
+For the controlled UI test on other machines open the localhost demo in a disposable browser tab, inspect [the test script](tests/browser_ui.js), then run the full expression as a browser developer tools snippet. Expect PASS 12 browser assertions. Close that tab afterward. The Windows wrapper depends on the original machine's agent-browser launcher. For actual speech on any OS prepare Whisper with the hf CLI and PowerShell helper above, allow microphone access on localhost and follow [Phase 06](stages/06_voice/CONTEXT.md). Record unavailable devices or voices as gaps. Windows System.Speech fixtures require a Windows host.
+
+On Windows, `pwsh -NoProfile -File tests/voice_live.ps1` sends synthetic speech to the local app using its selected routing and embedding providers. `pwsh -NoProfile -File tests/browser_ui.ps1` uses the dedicated project Edge launcher and simulated network, mic denial and speech. These checks supplement manual recording and listening. Follow the [physical audio checks](stages/06_voice/CONTEXT.md#check).

@@ -1,12 +1,17 @@
+---
+kind: stage
+phase: "07"
+---
 # 07 Verification — run acceptance and package
 
 ## Inputs
 
-Apply the [shared handoff rule](../02_foundation/CONTEXT.md#shared-handoff-rule).
+Apply the [shared handoff rules](../CONTEXT.md).
 
 - Working: `../06_voice/output/check.md` and the working app.
 - Reference: [MVP.md](../../MVP.md) and all 10 cases in [TASKS.md](../../TASKS.md).
 - Use the [provider matrix](../../ARCHITECTURE.md#model-providers), the 05 regression command and provider results, 06 setup notes and audio equipment, and 03 live prerequisites. Read the 02–06 check instructions in the original workspace. Use only candidate files and local setup for execution.
+- Load one check at a time from [02](../02_foundation/CONTEXT.md#check), [03](../03_policy-rag/CONTEXT.md#check), [04](../04_employee-mcp/CONTEXT.md#check), [05](../05_guardrails/CONTEXT.md#check) and [06](../06_voice/CONTEXT.md#check). Use the [runbook](../../RUNBOOK.md) to draft reproducible commands.
 
 ## Process
 

@@ -27,6 +27,7 @@ def migrate():
 
     with connect("migrator", "MIGRATION_PASSWORD") as conn:
         conn.execute((ROOT / "001_foundation.sql").read_text())
+        conn.execute((ROOT / "002_policy.sql").read_text())
         conn.execute((ROOT / "seed.sql").read_text())
 
 
