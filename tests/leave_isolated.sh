@@ -17,7 +17,7 @@ check() {
     compose run --rm --no-deps -e DISPOSABLE=yes -e MCP_SERVICE_SECRET migrate python -m tests.leave_live "$1"
 }
 cleanup() {
-    if [[ ${1:-} == '--live' ]] && docker container inspect "$project-app" >/dev/null 2>&1; then
+    if docker container inspect "$project-app" >/dev/null 2>&1; then
         docker rm -f "$project-app"
     fi
     compose down -v --rmi local
@@ -32,7 +32,7 @@ cleanup() {
 }
 
 compose config --quiet
-trap 'cleanup "$@"' EXIT
+trap cleanup EXIT
 compose build -q app mcp migrate
 compose run --rm --no-deps app python -m unittest discover
 compose up -d --wait mcp

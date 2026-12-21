@@ -16,7 +16,14 @@ project="geminifixture$(python3 -c 'import secrets; print(secrets.token_hex(6))'
 compose() {
     docker compose -p "$project" "$@"
 }
-trap 'compose down -v --rmi local' EXIT
+cleanup() {
+    compose down -v --rmi local
+    local image="$project-migrate:latest"
+    if docker image inspect "$image" >/dev/null 2>&1; then
+        docker image rm "$image"
+    fi
+}
+trap cleanup EXIT
 
 compose build -q migrate
 compose run --rm migrate

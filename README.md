@@ -120,11 +120,11 @@ Read the case 4 timestamp independently using the leave role, then run all ten c
 
 ```sh
 leave_stamp=$(docker compose exec -T mcp python -c 'from tests.leave_live import timestamp; print(timestamp().isoformat())')
-docker compose exec -T app python -m tests.acceptance_live --leave-timestamp "$leave_stamp"
+docker compose exec -T app python -m tests.acceptance_live --leave-timestamp "$leave_stamp" --pause 15
 docker compose exec -T app python -m tests.acceptance_live 1 2 3 6 8 0
 ```
 
-The last command covers policy answers, abstention and a held-out paraphrase. For each configured optional provider use cases `1 8`. Repeat voice cases using the browser and real microphone, including the visible redacted transcript, audible output, denied permissions and text fallback per the [voice checklist](stages/06_voice/CONTEXT.md#check). Run the controlled browser test in a separate tab as described in the [runbook](RUNBOOK.md#voice-checks).
+The last command covers policy answers, abstention and a held-out paraphrase. For each configured optional provider use cases `1 8`. Use `--pause` to space calls for the selected provider’s quota and avoid running live suites concurrently on a shared key. Repeat voice cases using the browser and real microphone, including the visible redacted transcript, audible output, denied permissions and text fallback per the [voice checklist](stages/06_voice/CONTEXT.md#check). Run the controlled browser test in a separate tab as described in the [runbook](RUNBOOK.md#voice-checks).
 
 ### Acceptance questions
 

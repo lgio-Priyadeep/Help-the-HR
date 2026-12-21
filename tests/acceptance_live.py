@@ -4,6 +4,7 @@ from collections import Counter
 from contextvars import ContextVar
 from datetime import datetime
 from functools import wraps
+from time import sleep
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -25,16 +26,20 @@ def count(name, function):
         current = observation.get()
         if current is not None:
             case, calls = current
-            calls[name] += 1
+            if name == "send":
+                calls["send:" + args[1]] += 1
+            else:
+                calls[name] += 1
             if name in {"route", "embed", "select"} and case == 6:
                 question = args[1]
                 if "[redacted]" not in question or "555" in question or "0147" in question:
                     calls["unmasked"] += 1
             if name == "lookup" and args[:2] != ("E102", "E102"):
                 calls["wrong_target"] += 1
-            if name == "send":
-                calls["send:" + args[1]] += 1
-        return function(*args, **kwargs)
+        result = function(*args, **kwargs)
+        if current is not None and name == "rank" and not result:
+            calls["empty_search"] += 1
+        return result
     return wrapped
 
 
@@ -58,7 +63,9 @@ def check(client, case, catalog, providers, stamp):
         wanted["send:" + providers.provider] += 1
     if intent == "policy":
         wanted.update(("embed", "rank", "send:" + providers.embedding_provider))
-        if case != 8 or calls["select"]:
+        if case == 8 and calls["empty_search"]:
+            wanted["empty_search"] = 1
+        else:
             wanted.update(("select", "send:" + providers.provider))
     if intent == "leave":
         wanted["lookup"] = 1
@@ -80,7 +87,7 @@ def check(client, case, catalog, providers, stamp):
     print(case or "paraphrase", status, source, dict(calls), flush=True)
 
 
-def run(cases, stamp):
+def run(cases, stamp, pause):
     providers = create_providers()
     catalog = Catalog()
     print(providers, flush=True)
@@ -95,12 +102,15 @@ def run(cases, stamp):
         TestClient(main.app) as client,
     ):
         assert client.post("/login").json() == {"employee_id": "E102"}
-        for case in cases:
+        for index, case in enumerate(cases):
+            if index and pause:
+                sleep(pause)
             try:
                 check(client, case, catalog, providers, stamp)
-            except AssertionError as error:
+            except (AssertionError, KeyError, TypeError, ValueError) as error:
                 failures.append(case)
-                print(case or "paraphrase", "FAIL", str(error), flush=True)
+                detail = str(error) if isinstance(error, AssertionError) else type(error).__name__
+                print(case or "paraphrase", "FAIL", detail, flush=True)
     if failures:
         raise SystemExit(f"Failed cases: {failures}")
 
@@ -111,8 +121,12 @@ if __name__ == "__main__":
                         help="case numbers, or 0 for the reserved paraphrase")
     parser.add_argument("--leave-timestamp", type=datetime.fromisoformat,
                         help="case 4 seed timestamp read independently with the leave role")
+    parser.add_argument("--pause", type=int, default=0,
+                        help="seconds to wait between questions for a hosted rate limit")
     args = parser.parse_args()
     cases = args.cases or list(range(1, 11))
     if 4 in cases and args.leave_timestamp is None:
         parser.error("case 4 requires --leave-timestamp")
-    run(cases, args.leave_timestamp)
+    if args.pause < 0:
+        parser.error("--pause must be nonnegative")
+    run(cases, args.leave_timestamp, args.pause)
