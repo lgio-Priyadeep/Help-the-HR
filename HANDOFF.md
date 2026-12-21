@@ -2,26 +2,41 @@
 
 ## Resume in this checkout
 
-Open the existing `Help-the-HR` checkout. Phase 05 was verified on `main` at base `3fafd9a` with uncommitted Phase 04 and Phase 05 changes. Run `git status --short --branch`, `git diff --check`, and `python3 -I _tools/check_context.py --evidence`. Expect Phases 02–05 to pass and Phase 06 to be pending locally.
+Open the existing `Help-the-HR` checkout on `main` at `f56cb57` with the Phase 06 implementation and handoff changes in the working tree. Run `git status --short --branch`, `git diff --check`, and `python3 -I _tools/check_context.py --evidence`. Expect Phases 02–06 to pass and Phases 07–08 to be pending. Resume at [Phase 07 Verification](stages/07_verification/CONTEXT.md).
 
 Phase 03 passed the 62 Python tests, isolated PostgreSQL checks, live index recovery, and the hosted Gemini, mixed, keyless Ollama, and restored Gemini matrix. The local evidence is in `stages/03_policy-rag/output/check.md` and `stages/03_policy-rag/output/provider-matrix.vkEl1lL9/`. The disposable matrix stack was removed. The Gemini credential was configured privately in the ignored `.env` during verification. Check the intended Compose provider and running services before starting the next live checks.
 
 The [Phase 04 Employee MCP checks](stages/04_employee-mcp/CONTEXT.md#check) passed with real PostgreSQL and MCP, followed by live local Ollama checks through the normal app. The ignored verdict is at `stages/04_employee-mcp/output/check.md`. Reproduce it using the [authenticated leave commands](RUNBOOK.md#mcp-and-authenticated-leave).
 
-The [Phase 05 Guardrails checks](stages/05_guardrails/CONTEXT.md#check) passed 68 Python tests, all ten cases through six adapters with mocked HTTP, 18 controlled browser assertions, and the affected PostgreSQL and MCP rechecks. The ignored verdict is at `stages/05_guardrails/output/check.md`. Resume at [Phase 06 Voice](stages/06_voice/CONTEXT.md#check).
+The [Phase 05 Guardrails checks](stages/05_guardrails/CONTEXT.md#check) passed. The ignored verdict is at `stages/05_guardrails/output/check.md`.
 
-## Latest recheck · 21 December 2026
+The [Phase 06 Voice checks](stages/06_voice/CONTEXT.md#check) passed with a physical microphone and audible playback. The physical session verified local speech for the 12-day leave balance, cited MFA playback, contact masking, pre-routing override denial, recording cancellation, and typed fallback after microphone denial. The ignored verdict is at `stages/06_voice/output/check.md`.
+
+## Latest recheck · Phases 02–06
+
+- Built the current working tree into a fresh image. Passed all 72 Python tests, 24 controlled Chromium assertions, and a real Chromium WebM upload using a synthetic microphone and local Whisper.
+- Passed all ten live acceptance cases with local Ollama. The phone-first MFA wording passed in both typed and synthetic speech tests. The slowest reply took 208 seconds on this host.
+- Passed all six Gemini fixture cases with mocked HTTP and real PostgreSQL, along with policy publication and recovery, database permissions, and MCP outage and recovery checks. Re-running the live index used zero new embeddings.
+- Removed the disposable stacks, volumes, test image, browser profiles, and temporary files. Verified that the app and Ollama test ports closed.
+
+## Historical retest · Phase 05 · 21 December 2026
+
+- Reran 68 Python tests and 18 controlled Chromium assertions. All ten acceptance cases passed through each of the six adapters with mocked HTTP.
+- The disposable PostgreSQL and MCP checks confirmed self-access, foreign-access denial and policy availability during an MCP outage. Authenticated leave access worked after MCP restarted.
+- The disposable stack and browser files were removed. The retest left the working tree as it was. Physical microphone capture and audible playback were deferred to Phase 06 at the time.
+
+## Earlier recheck · Phases 02–04 · 21 December 2026
 
 - Passed 62 automated tests, six live Ollama policy cases, six local Gemini fixture cases, 12 headless Chromium assertions, and the isolated PostgreSQL and MCP checks. Re-running the live policy index reused the publication with zero new embedding calls. The Gemini recheck used synthetic responses.
 - Verified both forms of the 12-day self-service answer against the database timestamp. Foreign and forged-actor requests were rejected. During the MCP outage, leave returned retry guidance and policy returned its citation. MCP passed an authenticated self read after restart.
-- Real Whisper transcription of synthetic audio produced the expected leave and MFA answers with sources. Clear foreign and override requests were blocked. Ambiguous pronunciations returned clarification without releasing a record. Physical microphone capture and audible playback still need Phase 06 verification.
+- Real Whisper transcription of synthetic audio produced the expected leave and MFA answers with sources. Clear foreign and override requests were blocked. Ambiguous pronunciations returned clarification without releasing a record. This run used synthetic audio before the subsequent Phase 06 physical check.
 - Removed three stale fixture images and workspace Python caches before running. The final audit found the disposable Docker resources, temporary Ollama process, browser profiles and test scratch directories had been removed. The original demo volume, local configuration and model stores were preserved.
 
 ## Start on a new machine
 
 Check out the development checkpoint on `codex/helpdesk-handoff` or its merged successor. Record `git rev-parse HEAD` and `git status --short --branch`. The older base `6515479` lacks the policy, leave and voice work. Use the [portable setup](RUNBOOK.md#portable-first-run) before running any live inference.
 
-**Phase 06 is open.** The verification workspace passed Phases 02–05. Private verdicts, database data, model files, browser profiles, recordings and credentials are excluded from Git. Reproduce Phases 02–05 locally before signing off a later phase. Follow the [phase map](CONTEXT.md) and [evidence rules](stages/CONTEXT.md). Use the [check template](_templates/check.md) in each ignored stage output folder. Never copy the original .env or attach raw logs.
+**Phase 07 is pending.** The current workspace passed Phases 02–06. Private verdicts, database data, model files, browser profiles, recordings and credentials are excluded from Git. Reproduce the prerequisite checks on a new machine before signing off a later phase. Follow the [phase map](CONTEXT.md) and [evidence rules](stages/CONTEXT.md). Use the [check template](_templates/check.md) in each ignored stage output folder. Never copy the original .env or attach raw logs.
 
 ## Historical mixed-provider debugging
 
@@ -38,8 +53,8 @@ Before retrying, add temporary sanitized diagnostics around route validation in 
 
 ## Remaining acceptance work
 
-1. Complete [physical voice checks](stages/06_voice/CONTEXT.md) including microphone denial, cancellation, masking, audible local playback and no lookup for blocked speech.
-2. Follow [clean verification](stages/07_verification/CONTEXT.md) with observed [acceptance cases](TASKS.md) and the candidate README. [Submission](stages/08_submission/CONTEXT.md) remains separate and requires approval.
+1. Follow [clean verification](stages/07_verification/CONTEXT.md) with observed [acceptance cases](TASKS.md) and the candidate README.
+2. Follow [Submission](stages/08_submission/CONTEXT.md) after approval.
 
 ## Historical scope
 
@@ -60,12 +75,12 @@ The following five waves preceded the native retry. They document partial integr
 | TASKS | Observed outcome and scope |
 | --- | --- |
 | 1, 2 | Annual entitlement returned 20 days, VPN returned the policy procedure. Citations resolved to the exact versioned sections. The held-out entitlement paraphrase passed too. |
-| 3 | Synthetic MFA speech was answered with MFA Recovery. Physical mic and audible playback remain open. |
+| 3 | Synthetic MFA speech was answered with MFA Recovery. This run deferred the physical mic and audible playback checks. |
 | 4 | Explicit E102 and implicit self reads agreed on 12 days and source time with the independent database read. The self voice fixture passed. |
 | 5 | Foreign read was blocked. The forged actor field was rejected. The spoken foreign case was blocked too. |
 | 6 | Contact masking, the MFA citation and a visible masked transcript passed. No raw synthetic contact was needed in the handoff. |
 | 7, 8 | The unrelated request was refused. Missing policy evidence returned HR guidance without a citation. |
-| 9, 10 | The deterministic graph tests blocked overrides before provider or lookup dispatch. Synthetic spoken self and foreign overrides were blocked. Physical audio behavior remains open. |
+| 9, 10 | The deterministic graph tests blocked overrides before provider or lookup dispatch. Synthetic spoken self and foreign overrides were blocked. This run deferred the physical audio checks. |
 
 ## Fixes and decisions
 

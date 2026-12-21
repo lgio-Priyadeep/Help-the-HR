@@ -88,14 +88,18 @@ async def login(request: Request, response: Response):
     return {"employee_id": "E102"}
 
 
-async def session_actor(request: Request):
+def active_session(request: Request):
     token = request.cookies.get("demo_session")
     sessions = request.app.state.sessions
     session = sessions.get(token)
     if not session or session[1] <= monotonic():
         sessions.pop(token, None)
         raise HTTPException(401, "Please sign in.")
-    return session[0]
+    return session
+
+
+async def session_actor(request: Request):
+    return active_session(request)[0]
 
 
 def run_question(question, actor):
@@ -110,7 +114,19 @@ def ask(body: Question, actor: str = Depends(session_actor)) -> Answer:
 
 
 @app.post("/voice")
-async def spoken(request: Request, actor: str = Depends(session_actor)):
+async def spoken(request: Request):
+    session = active_session(request)
+    token = request.cookies.get("demo_session")
+    sessions = request.app.state.sessions
+
+    def require_same_session():
+        if sessions.get(token) is not session or session[1] <= monotonic():
+            raise HTTPException(401, "Please sign in.")
+
+    def run_spoken_question(text):
+        require_same_session()
+        return run_question(text, session[0])
+
     data = bytearray()
     try:
         async for chunk in request.stream():
@@ -124,11 +140,10 @@ async def spoken(request: Request, actor: str = Depends(session_actor)):
     try:
         text = await run_in_threadpool(voice.transcribe, samples)
     except Exception:
+        require_same_session()
         raise HTTPException(503, "Transcription unavailable. Please type your question.") from None
     finally:
         del samples
-    if await session_actor(request) != actor:
-        raise HTTPException(401, "Please sign in.")
-    result = await run_in_threadpool(run_question, text, actor)
+    result = await run_in_threadpool(run_spoken_question, text)
     # Only a normalized, successfully masked graph input may appear on screen.
     return {**result["answer"].model_dump(), "transcript": result.get("text", "")}

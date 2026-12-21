@@ -21,6 +21,7 @@
   const nativeFetch = window.fetch;
   const media = navigator.mediaDevices;
   const nativeMic = media.getUserMedia;
+  const NativeRecorder = window.MediaRecorder;
   const synth = window.speechSynthesis;
   const say = synth.speak;
   const cancel = synth.cancel;
@@ -101,6 +102,52 @@
     media.getUserMedia = async () => { throw new Error("denied"); };
     await mic.onclick();
     assert(output.textContent.includes("Microphone unavailable"), "microphone denial");
+    let released = 0;
+    let uploads = 0;
+    let fixtureRecorder;
+    const stream = {getTracks: () => [{stop: () => { released++; }}]};
+    window.MediaRecorder = class {
+      constructor() {
+        fixtureRecorder = this;
+        this.mimeType = "audio/webm";
+      }
+      start() { this.state = "recording"; }
+      stop() {
+        this.state = "inactive";
+        queueMicrotask(() => {
+          this.ondataavailable({data: payload});
+          this.onstop();
+        });
+      }
+    };
+    window.fetch = async () => {
+      uploads++;
+      return {ok: true, json: async () => answer};
+    };
+    media.getUserMedia = async () => stream;
+    await mic.onclick();
+    assert(fixtureRecorder.state === "recording" && !cancelRecording.hidden, "active capture can be cancelled");
+    cancelRecording.click();
+    await Promise.resolve();
+    assert(released === 1 && uploads === 0 && cancelRecording.hidden && clean(), "cancel discards audio and releases mic");
+    let grant;
+    media.getUserMedia = () => new Promise(resolve => { grant = resolve; });
+    const permission = mic.onclick();
+    cancelRecording.click();
+    grant(stream);
+    await permission;
+    assert(released === 2 && uploads === 0 && clean(), "late permission releases mic without uploading");
+    media.getUserMedia = async () => stream;
+    await mic.onclick();
+    await mic.onclick();
+    assert(released === 3 && uploads === 1, "stop and ask releases mic and submits exactly once");
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert(output.textContent.includes(answer.text) && cancelRecording.hidden, "stopped recording renders answer");
+    const beforePlaybackFailure = spoken.length;
+    synth.speak = () => { throw new Error("playback unavailable"); };
+    await send("/voice", payload);
+    assert(output.textContent.includes(answer.text) && !form.hidden && spoken.length === beforePlaybackFailure,
+      "playback failure keeps released answer and typed input");
     window.fetch = async () => reply(refusal);
     await send("/ask", {});
     assert(output.textContent === refusal.text && !form.hidden, "typed fallback");
@@ -109,6 +156,7 @@
     clearResult();
     window.fetch = nativeFetch;
     media.getUserMedia = nativeMic;
+    window.MediaRecorder = NativeRecorder;
     window.SpeechSynthesisUtterance = NativeUtterance;
     synth.speak = say;
     synth.cancel = cancel;

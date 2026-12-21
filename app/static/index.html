@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Employee helpdesk</title>
   <link rel="stylesheet" href="/static/style.css?v=voice1">
-  <script src="/static/app.js?v=guardrails1" defer></script>
+  <script src="/static/app.js?v=voice2" defer></script>
 </head>
 <body>
   <header>
@@ -28,6 +28,7 @@
         <textarea id="question" rows="4" placeholder="Type your question here…"></textarea>
         <button>Ask helpdesk <span aria-hidden="true">→</span></button>
         <button id="mic" type="button">Record question</button>
+        <button id="cancel-recording" type="button" hidden>Cancel recording</button>
       </form>
       <div id="transcript"></div>
       <div role="status" aria-live="polite"></div>

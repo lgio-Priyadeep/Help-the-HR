@@ -1,10 +1,10 @@
 ---
 kind: pipeline
-active: "06"
+active: "07"
 ---
 # Helpdesk build and submission — phase map
 
-**Resume [Phase 06 · Voice](stages/06_voice/CONTEXT.md).** Use the [handoff rules](stages/CONTEXT.md) for sign-off.
+**Resume [Phase 07 · Verification](stages/07_verification/CONTEXT.md).** Use the [handoff rules](stages/CONTEXT.md) for sign-off.
 
 | Phase | Contract or reference | Purpose |
 | --- | --- | --- |

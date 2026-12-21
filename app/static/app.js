@@ -5,9 +5,11 @@ const output = document.querySelector("[role=status]");
 const transcript = document.querySelector("#transcript");
 const account = document.querySelector("#account");
 const mic = document.querySelector("#mic");
+const cancelRecording = document.querySelector("#cancel-recording");
 const speech = window.speechSynthesis;
 let latest = 0;
 let recorder;
+let discardRecording;
 let pending;
 let expiry;
 
@@ -15,9 +17,11 @@ function clearResult() {
   latest++;
   pending?.abort();
   pending = undefined;
-  if (recorder?.state === "recording") recorder.stop();
+  discardRecording?.();
+  discardRecording = undefined;
   recorder = undefined;
   mic.textContent = "Record question";
+  cancelRecording.hidden = true;
   speech?.cancel();
   transcript.textContent = "";
   output.replaceChildren();
@@ -99,23 +103,34 @@ mic.onclick = async () => {
   const request = clearResult();
   let stream;
   let timer;
-  const stopTracks = () => stream?.getTracks().forEach(track => track.stop());
+  const chunks = [];
+  const stopCapture = () => {
+    clearTimeout(timer);
+    stream?.getTracks().forEach(track => track.stop());
+    stream = undefined;
+  };
+  discardRecording = () => {
+    if (recorder?.state === "recording") recorder.stop();
+    stopCapture();
+    chunks.length = 0;
+  };
+  cancelRecording.hidden = false;
   try {
     stream = await navigator.mediaDevices.getUserMedia({audio: true});
-    if (request !== latest) return stopTracks();
+    if (request !== latest) return stopCapture();
     const current = recorder = new MediaRecorder(stream);
-    const chunks = [];
     current.ondataavailable = event => {
       if (request === latest) chunks.push(event.data);
     };
     current.onstop = () => {
-      clearTimeout(timer);
-      stopTracks();
-      if (request === latest) send("/voice", new Blob(chunks, {type: current.mimeType}));
+      stopCapture();
+      if (request === latest) {
+        discardRecording = undefined;
+        send("/voice", new Blob(chunks, {type: current.mimeType}));
+      }
       chunks.length = 0;
     };
     current.onerror = () => {
-      stopTracks();
       if (request === latest) {
         clearResult();
         output.textContent = "Recording failed. Type your question instead.";
@@ -128,11 +143,14 @@ mic.onclick = async () => {
       if (current.state === "recording") current.stop();
     }, 29000);
   } catch {
-    stopTracks();
-    if (request === latest) output.textContent = "Microphone unavailable. Type your question instead.";
+    if (request === latest) {
+      clearResult();
+      output.textContent = "Microphone unavailable. Type your question instead.";
+    }
   }
 };
 
+cancelRecording.onclick = clearResult;
 login.onclick = () => send("/login", {});
 form.onsubmit = event => {
   event.preventDefault();
