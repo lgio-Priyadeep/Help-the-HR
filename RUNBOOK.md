@@ -118,10 +118,20 @@ docker compose run --rm --no-deps migrate python -m tests.leave_live live
 pwsh -NoProfile -File tests/leave_isolated.ps1
 ```
 
+With Bash, run the isolated checks before any live provider calls. A clean run must pass the unit suite, the endpoint dispatch and fixture checks, the policy check with MCP stopped, and the direct MCP credential and role checks. The fixture run uses stub model responses with real PostgreSQL and private MCP HTTP. Its timeout is injected at the lookup boundary. The suite restores the E102 fixture and MCP before checking the private endpoint again.
+
+```sh
+docker compose config --quiet
+python3 -I _tools/check_context.py --evidence
+bash tests/leave_isolated.sh
+```
+
+For the full acceptance run, verify the selected provider and use `bash tests/leave_isolated.sh --live`. It repeats the isolated checks, starts the normal app with no host port, runs cases 4–5 and the independent timestamp comparison, publishes a real index, then stops MCP and repeats cases 4 and 1. It restarts MCP and verifies a successful private read before cleanup. The live branch uses the provider configured in Compose. For local inference set `MODEL_PROVIDER=ollama` and a container-reachable local `OLLAMA_BASE_URL`, clear hosted credentials and embedding overrides, and check that Qwen and Nomic are already installed. Record the provider, commands and observed outcomes in the [Phase 04 evidence](stages/04_employee-mcp/CONTEXT.md#outputs). Repeat the prerequisite checks affected by any implementation change before advancing the phase map.
+
 ## Voice checks
 
 The app reads small.en from /speech/small.en. Use localhost with a microphone and browser speech synthesis. Typed questions work without a microphone or model. The server rejects uploads above 5 MiB or 30 decoded seconds and does not save recordings. Only the released answer is spoken. A local English voice is required for leave records.
 
-For the controlled UI test on other machines open the localhost demo in a disposable browser tab, inspect [the test script](tests/browser_ui.js), then run the full expression as a browser developer tools snippet. Expect PASS 12 browser assertions. Close that tab afterward. The Windows wrapper depends on the original machine's agent-browser launcher. For actual speech on any OS prepare Whisper with the hf CLI and PowerShell helper above, allow microphone access on localhost and follow [Phase 06](stages/06_voice/CONTEXT.md). Record unavailable devices or voices as gaps. Windows System.Speech fixtures require a Windows host.
+For the controlled UI test on other machines open the localhost demo in a disposable browser tab, inspect [the test script](tests/browser_ui.js), then run the full expression as a browser developer tools snippet. Expect PASS 18 browser assertions. Close that tab afterward. The Windows wrapper depends on the original machine's agent-browser launcher. For actual speech on any OS prepare Whisper with the hf CLI and PowerShell helper above, allow microphone access on localhost and follow [Phase 06](stages/06_voice/CONTEXT.md). Record unavailable devices or voices as gaps. Windows System.Speech fixtures require a Windows host.
 
 On Windows, `pwsh -NoProfile -File tests/voice_live.ps1` sends synthetic speech to the local app using its selected routing and embedding providers. `pwsh -NoProfile -File tests/browser_ui.ps1` uses the dedicated project Edge launcher and simulated network, mic denial and speech. These checks supplement manual recording and listening. Follow the [physical audio checks](stages/06_voice/CONTEXT.md#check).

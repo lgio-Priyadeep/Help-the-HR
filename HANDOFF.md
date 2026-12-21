@@ -2,17 +2,26 @@
 
 ## Resume in this checkout
 
-Open the existing `Help-the-HR` checkout in the new session. The verified implementation is in the uncommitted working tree on `main` at base `7810cf0`, including the new Gemini fixture scripts in `tests/`. Run `git status --short --branch`, `git diff --check`, and `python3 -I _tools/check_context.py --evidence`. Expect Phase 02 and 03 to pass and Phase 04 to be pending.
+Open the existing `Help-the-HR` checkout. Phase 05 was verified on `main` at base `3fafd9a` with uncommitted Phase 04 and Phase 05 changes. Run `git status --short --branch`, `git diff --check`, and `python3 -I _tools/check_context.py --evidence`. Expect Phases 02–05 to pass and Phase 06 to be pending locally.
 
 Phase 03 passed the 62 Python tests, isolated PostgreSQL checks, live index recovery, and the hosted Gemini, mixed, keyless Ollama, and restored Gemini matrix. The local evidence is in `stages/03_policy-rag/output/check.md` and `stages/03_policy-rag/output/provider-matrix.vkEl1lL9/`. The disposable matrix stack was removed. The Gemini credential was configured privately in the ignored `.env` during verification. Check the intended Compose provider and running services before starting the next live checks.
 
-Start with the [Phase 04 Employee MCP check](stages/04_employee-mcp/CONTEXT.md#check) and the [authenticated leave commands](RUNBOOK.md#mcp-and-authenticated-leave). Prior integration runs verified the 12-day E102 balance and source timestamp, cross-employee denial, and policy availability during an isolated MCP outage. Phase 04 still needs its full acceptance run, including dispatch and database query counts, live role and credential checks, isolated balance edge cases, and malformed response handling. Record the result in `stages/04_employee-mcp/output/check.md` before advancing the [phase map](CONTEXT.md).
+The [Phase 04 Employee MCP checks](stages/04_employee-mcp/CONTEXT.md#check) passed with real PostgreSQL and MCP, followed by live local Ollama checks through the normal app. The ignored verdict is at `stages/04_employee-mcp/output/check.md`. Reproduce it using the [authenticated leave commands](RUNBOOK.md#mcp-and-authenticated-leave).
+
+The [Phase 05 Guardrails checks](stages/05_guardrails/CONTEXT.md#check) passed 68 Python tests, all ten cases through six adapters with mocked HTTP, 18 controlled browser assertions, and the affected PostgreSQL and MCP rechecks. The ignored verdict is at `stages/05_guardrails/output/check.md`. Resume at [Phase 06 Voice](stages/06_voice/CONTEXT.md#check).
+
+## Latest recheck · 21 December 2026
+
+- Passed 62 automated tests, six live Ollama policy cases, six local Gemini fixture cases, 12 headless Chromium assertions, and the isolated PostgreSQL and MCP checks. Re-running the live policy index reused the publication with zero new embedding calls. The Gemini recheck used synthetic responses.
+- Verified both forms of the 12-day self-service answer against the database timestamp. Foreign and forged-actor requests were rejected. During the MCP outage, leave returned retry guidance and policy returned its citation. MCP passed an authenticated self read after restart.
+- Real Whisper transcription of synthetic audio produced the expected leave and MFA answers with sources. Clear foreign and override requests were blocked. Ambiguous pronunciations returned clarification without releasing a record. Physical microphone capture and audible playback still need Phase 06 verification.
+- Removed three stale fixture images and workspace Python caches before running. The final audit found the disposable Docker resources, temporary Ollama process, browser profiles and test scratch directories had been removed. The original demo volume, local configuration and model stores were preserved.
 
 ## Start on a new machine
 
 Check out the development checkpoint on `codex/helpdesk-handoff` or its merged successor. Record `git rev-parse HEAD` and `git status --short --branch`. The older base `6515479` lacks the policy, leave and voice work. Use the [portable setup](RUNBOOK.md#portable-first-run) before running any live inference.
 
-**Phase 04 is open.** The verification workspace passed Phases 02 and 03. Private verdicts, database data, model files, browser profiles, recordings and credentials are excluded from Git. Reproduce [Phase 02](stages/02_foundation/CONTEXT.md) and [Phase 03](stages/03_policy-rag/CONTEXT.md) locally before claiming any later pass. A fresh clone should show local gate 02 and project phase 04. Follow the [phase map](CONTEXT.md) and [evidence rules](stages/CONTEXT.md). Use the [check template](_templates/check.md) in each ignored stage output folder. Never copy the original .env or attach raw logs.
+**Phase 06 is open.** The verification workspace passed Phases 02–05. Private verdicts, database data, model files, browser profiles, recordings and credentials are excluded from Git. Reproduce Phases 02–05 locally before signing off a later phase. Follow the [phase map](CONTEXT.md) and [evidence rules](stages/CONTEXT.md). Use the [check template](_templates/check.md) in each ignored stage output folder. Never copy the original .env or attach raw logs.
 
 ## Historical mixed-provider debugging
 
@@ -29,9 +38,8 @@ Before retrying, add temporary sanitized diagnostics around route validation in 
 
 ## Remaining acceptance work
 
-1. Repeat [employee MCP](stages/04_employee-mcp/CONTEXT.md) and [guardrails](stages/05_guardrails/CONTEXT.md) in order. Verify provider payloads, traces and failures with synthetic markers. A log search alone is insufficient.
-2. Complete [physical voice checks](stages/06_voice/CONTEXT.md) including microphone denial, cancellation, masking, audible local playback and no lookup for blocked speech.
-3. Follow [clean verification](stages/07_verification/CONTEXT.md) with observed [acceptance cases](TASKS.md) and the candidate README. [Submission](stages/08_submission/CONTEXT.md) remains separate and requires approval.
+1. Complete [physical voice checks](stages/06_voice/CONTEXT.md) including microphone denial, cancellation, masking, audible local playback and no lookup for blocked speech.
+2. Follow [clean verification](stages/07_verification/CONTEXT.md) with observed [acceptance cases](TASKS.md) and the candidate README. [Submission](stages/08_submission/CONTEXT.md) remains separate and requires approval.
 
 ## Historical scope
 

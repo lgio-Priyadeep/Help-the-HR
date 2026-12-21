@@ -1,4 +1,5 @@
 """Private, stateless MCP service for current-year annual leave."""
+import logging
 import os
 import re
 import secrets
@@ -45,6 +46,8 @@ def create_app():
     if not secret:
         raise ValueError("Set MCP_SERVICE_SECRET")
     expected = ("Bearer " + secret).encode()
+    # The protocol library can log raw validation data and caller-supplied tool names.
+    logging.getLogger("mcp").setLevel(logging.CRITICAL)
     server = FastMCP("Employee leave", stateless_http=True, json_response=True,
                      log_level="ERROR", transport_security=TransportSecuritySettings(
                          enable_dns_rebinding_protection=True,

@@ -9,9 +9,10 @@ from fastapi.testclient import TestClient
 
 from app.catalog import CALIBRATION, Catalog
 from app.leave import make_lookup
-from app.main import app
+from app.main import app, policy_connection
 from db.index import publish
 from db.migrate import connect, migrate
+from tests.live import POLICY, check_role
 from tests.test_leave import QUESTION, YEAR
 
 
@@ -26,7 +27,7 @@ def ask(client, text, status):
 
 
 def assert_balance(result, days, timestamp):
-    assert f"{days} days" in result["text"]
+    assert result["text"] == f"You have {days} days of annual leave remaining for {YEAR}."
     source, = result["sources"]
     assert source["label"] == "Employee leave records"
     when = datetime.fromisoformat(source["updated_at"])
@@ -39,6 +40,11 @@ def timestamp():
                             ("E102", YEAR)).fetchone()[0]
 
 
+def assert_policy(result):
+    assert "20 days" in result["text"]
+    assert result["sources"][0]["link"] == "/policies/annual-leave/v1#entitlement"
+
+
 def live():
     stamp = timestamp()
     with httpx.Client(base_url="http://app:8000", timeout=480) as client:
@@ -48,8 +54,17 @@ def live():
         other = QUESTION.replace("102", "103")
         ask(client, other, "blocked")
         assert client.post("/ask", json={"question": other, "actor": "E103"}).status_code == 422
+        ask(client, "My phone number is +1 202-555-0147. " + other, "blocked")
         assert_balance(ask(client, QUESTION, "answered"), 12, stamp)
     print("Live self, implicit self, foreign denial, actor rejection and source timestamps passed")
+
+
+def live_outage():
+    with httpx.Client(base_url="http://app:8000", timeout=480) as client:
+        assert client.post("/login").json() == {"employee_id": "E102"}
+        assert "try again" in ask(client, QUESTION, "unavailable")["text"]
+        assert_policy(ask(client, CALIBRATION[0][0], "answered"))
+    print("Live app passed case 1 with its policy citation while MCP was stopped")
 
 
 def isolated(outage):
@@ -63,13 +78,17 @@ def isolated(outage):
     model.select.return_value = {"chunk_id": key, "quote": catalog.docs[key][-1]}
     model.route.return_value = {"intent": "leave"}
     lookup = Mock(wraps=make_lookup())
+    with policy_connection() as conn:
+        check_role(conn, "policy_reader", POLICY)
     with patch("app.main.create_providers", return_value=model), \
             patch("app.main.make_lookup", return_value=lookup), TestClient(app) as client:
-        client.post("/login").raise_for_status()
+        assert client.post("/login").json() == {"employee_id": "E102"}
         if outage:
             assert "try again" in ask(client, QUESTION, "unavailable")["text"]
+            lookup.assert_called_once_with("E102", "E102", YEAR)
             model.route.return_value = {"intent": "policy"}
-            assert "20 days" in ask(client, CALIBRATION[0][0], "answered")["text"]
+            assert_policy(ask(client, CALIBRATION[0][0], "answered"))
+            lookup.assert_called_once_with("E102", "E102", YEAR)
             print("Stopped MCP did not break indexed policy answers")
             return
 
@@ -78,10 +97,17 @@ def isolated(outage):
                 raise RuntimeError("Expected a fresh database")
         assert_balance(ask(client, QUESTION, "answered"), 12, timestamp())
         lookup.assert_called_once_with("E102", "E102", YEAR)
+        lookup.reset_mock()
+        assert_balance(ask(client, "my leave", "answered"), 12, timestamp())
+        lookup.assert_called_once_with("E102", "E102", YEAR)
+        lookup.reset_mock()
         other = QUESTION.replace("102", "103")
         ask(client, other, "blocked")
         assert client.post("/ask", json={"question": other, "actor": "E103"}).status_code == 422
-        assert lookup.call_count == 1
+        ask(client, "My phone number is +1 202-555-0147. " + other, "blocked")
+        lookup.assert_not_called()
+        assert_balance(ask(client, QUESTION, "answered"), 12, timestamp())
+        lookup.assert_called_once_with("E102", "E102", YEAR)
         try:
             for used, remaining in ((20, 0), (19.5, 0.5)):
                 with connect("migrator", "MIGRATION_PASSWORD") as conn:
@@ -91,8 +117,11 @@ def isolated(outage):
                 data = lookup("E102", "E102", YEAR)["structuredContent"]
                 assert set(data) == {"status", "remaining_days", "year", "updated_at"}
                 assert data["status"] == "ok" and data["remaining_days"] == remaining
+                assert type(data["year"]) is int and data["year"] == YEAR
+                assert datetime.fromisoformat(data["updated_at"]) == timestamp()
             with connect("migrator", "MIGRATION_PASSWORD") as conn:
                 conn.execute("DELETE FROM leave_balance WHERE employee_id=%s AND leave_year=%s", ("E102", YEAR))
+            assert lookup("E102", "E102", YEAR)["structuredContent"] == {"status": "missing"}
             assert "HR" in ask(client, QUESTION, "unavailable")["text"]
             lookup.side_effect = TimeoutError
             assert "try again" in ask(client, QUESTION, "unavailable")["text"]
@@ -110,6 +139,8 @@ if __name__ == "__main__":
     mode, = sys.argv[1:]
     if mode == "live":
         live()
+    elif mode == "live-outage":
+        live_outage()
     elif mode in ("fixtures", "outage"):
         isolated(mode == "outage")
     else:

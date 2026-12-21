@@ -8,6 +8,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from app.leave import make_lookup
+from app.main import app
 from mcp_server.main import create_app
 
 YEAR = datetime.now(timezone.utc).year
@@ -18,12 +19,17 @@ class PrivateServerTests(unittest.TestCase):
         for value in ("", "  "):
             with patch.dict(os.environ, {"MCP_SERVICE_SECRET": value}):
                 for factory in (create_app, make_lookup):
-                    with self.assertRaises(ValueError):
+                    with self.assertRaisesRegex(ValueError, "Set MCP_SERVICE_SECRET"):
                         factory()
+                with patch("app.main.create_providers"):
+                    with self.assertRaisesRegex(ValueError, "Set MCP_SERVICE_SECRET"):
+                        with TestClient(app):
+                            self.fail("App started without an MCP credential")
 
-    @patch("mcp_server.main.read_balance")
-    def test_authorization_before_database(self, read):
-        read.return_value = Decimal("12.5"), datetime.now(timezone.utc)
+    @patch("mcp_server.main.connection")
+    def test_authorization_before_database(self, connection):
+        execute = connection.return_value.__enter__.return_value.execute
+        execute.return_value.fetchone.return_value = Decimal("12.5"), datetime.now(timezone.utc)
         with patch.dict(os.environ, {"MCP_SERVICE_SECRET": "test-only"}), \
                 TestClient(create_app(), base_url="http://mcp:8001") as client:
             def invoke(actor="E102", target="E102", year=YEAR, auth="Bearer test-only"):
@@ -44,11 +50,16 @@ class PrivateServerTests(unittest.TestCase):
                     self.assertFalse(result.get("isError"))
                     self.assertEqual(result["structuredContent"], {"status": "denied"})
                     self.assertNotIn("12.5", str(result))
-            read.assert_not_called()
+            connection.assert_not_called()
+            execute.assert_not_called()
             result = invoke().json()["result"]
             self.assertEqual(result["structuredContent"]["remaining_days"], 12.5)
-            read.assert_called_once_with("E102", YEAR)
-            read.side_effect = RuntimeError("synthetic-private-marker")
+            connection.assert_called_once_with()
+            execute.assert_called_once()
+            query, params = execute.call_args.args
+            self.assertIn("WHERE employee_id=%s AND leave_year=%s", query)
+            self.assertEqual(params, ("E102", YEAR))
+            execute.side_effect = RuntimeError("synthetic-private-marker")
             result = invoke().json()["result"]
             self.assertEqual(result["structuredContent"], {"status": "error"})
             self.assertNotIn("synthetic-private-marker", str(result))

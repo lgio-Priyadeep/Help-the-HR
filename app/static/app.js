@@ -51,7 +51,7 @@ function render(result, spoken) {
       output.append(detail);
       continue;
     }
-    if (!/^\/policies\/[a-zA-Z0-9_/-]+#[a-zA-Z0-9_-]+$/.test(source.link)) continue;
+    if (!/^\/policies\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+#[a-zA-Z0-9_-]+$/.test(source.link)) continue;
     const link = document.createElement("a");
     link.href = source.link;
     link.textContent = source.label;

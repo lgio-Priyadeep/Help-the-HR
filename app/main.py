@@ -9,6 +9,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from langsmith import tracing_context
 from pydantic import BaseModel, ConfigDict
 from starlette.concurrency import run_in_threadpool
 
@@ -97,9 +98,15 @@ async def session_actor(request: Request):
     return session[0]
 
 
+def run_question(question, actor):
+    # Graph traces would contain both pre-redaction input and the employee answer.
+    with tracing_context(enabled=False, parent=False):
+        return app.state.graph.invoke({"actor": actor, "question": question})
+
+
 @app.post("/ask")
 def ask(body: Question, actor: str = Depends(session_actor)) -> Answer:
-    return app.state.graph.invoke({"actor": actor, "question": body.question})["answer"]
+    return run_question(body.question, actor)["answer"]
 
 
 @app.post("/voice")
@@ -122,6 +129,6 @@ async def spoken(request: Request, actor: str = Depends(session_actor)):
         del samples
     if await session_actor(request) != actor:
         raise HTTPException(401, "Please sign in.")
-    result = await run_in_threadpool(app.state.graph.invoke, {"question": text, "actor": actor})
+    result = await run_in_threadpool(run_question, text, actor)
     # Only a normalized, successfully masked graph input may appear on screen.
     return {**result["answer"].model_dump(), "transcript": result.get("text", "")}

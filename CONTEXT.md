@@ -1,10 +1,10 @@
 ---
 kind: pipeline
-active: "04"
+active: "06"
 ---
 # Helpdesk build and submission — phase map
 
-**Resume [Phase 04 · Employee MCP](stages/04_employee-mcp/CONTEXT.md).** Use the [authenticated leave checks](RUNBOOK.md#mcp-and-authenticated-leave) and follow the [handoff rules](stages/CONTEXT.md) for sign-off.
+**Resume [Phase 06 · Voice](stages/06_voice/CONTEXT.md).** Use the [handoff rules](stages/CONTEXT.md) for sign-off.
 
 | Phase | Contract or reference | Purpose |
 | --- | --- | --- |

@@ -64,7 +64,8 @@ def release(status: Status, text: str = "", sources=(), reason=None) -> Answer:
         return Answer(status=status, text=MESSAGES[status], sources=[])
     safe_sources = [{k: safe_field(k, v) for k, v in source.items()} for source in sources]
     for source in safe_sources:
-        if "link" in source and not re.fullmatch(r"/policies/[a-zA-Z0-9_/-]+#[a-zA-Z0-9_-]+", source["link"]):
+        if "link" in source and not re.fullmatch(
+                r"/policies/[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+#[a-zA-Z0-9_-]+", source["link"]):
             del source["link"]
     return Answer(status=status, text=redact(text), sources=safe_sources)
 

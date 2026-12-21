@@ -1,5 +1,6 @@
 """Self-service admission, bounded MCP transport and strict response validation."""
 import asyncio
+import logging
 import os
 import re
 from datetime import datetime, timezone
@@ -9,11 +10,18 @@ import httpx
 
 from app.policy import LEAVE, SCOPE
 
+# fromisoformat accepts arbitrary date/time separators and normalizes out-of-range
+# offset minutes. Check the time and offset syntax before parsing the timestamp.
+ISO_TIME = re.compile(r"T[0-9]{2}(?:(?::[0-9]{2}){1,2}|[0-9]{2}(?:[0-9]{2})?)?"
+                      r"(?:[.,][0-9]+)?(?:Z|[+-](?:[01][0-9]|2[0-3])(?::?[0-5][0-9])?)\Z")
+
 
 def make_lookup():
     secret = os.environ.get("MCP_SERVICE_SECRET", "").strip()
     if not secret:
         raise ValueError("Set MCP_SERVICE_SECRET")
+    # Keep protocol diagnostics from logging employee data in responses or errors.
+    logging.getLogger("mcp").setLevel(logging.CRITICAL)
 
     async def call(actor, target, year):
         from mcp import ClientSession
@@ -45,7 +53,8 @@ def validate(envelope, year):
         return failed
     days, stamp = data["remaining_days"], data["updated_at"]
     if (data["status"] != "ok" or type(data["year"]) is not int or data["year"] != year
-            or type(days) not in (int, float, Decimal) or not isinstance(stamp, str)):
+            or type(days) not in (int, float, Decimal) or not isinstance(stamp, str)
+            or not ISO_TIME.search(stamp)):
         return failed
     days = Decimal(str(days))
     try:
@@ -59,7 +68,10 @@ def validate(envelope, year):
             "sources": [{"label": "Employee leave records", "updated_at": stamp}]}
 
 
-PERIOD = re.compile(r"\b(?:(?:for|in) )?((?:last|previous|next|this|current) year|[0-9]{4})\b")
+PERIOD = re.compile(
+    r"\b(?:(?:for|in) )?((?:last|previous|next|this|current) year)\b"
+    r"|\b(?:(?:for|in) )?(?:the year )?([0-9]{4})\b"
+)
 # Only admit recognized balance vocabulary after resolving the time period.
 WORDS = set(("a the please can could would you tell show check get me i my own for myself and "
              "what s is are how much many do does have has left remaining available unused days "
@@ -75,7 +87,8 @@ def resolve_leave(state, lookup):
         return clarify
     year = datetime.now(timezone.utc).year
     offsets = {"last year": -1, "previous year": -1, "next year": 1, "this year": 0, "current year": 0}
-    years = {year + offsets[p] if p in offsets else int(p) for p in PERIOD.findall(text)}
+    years = {year + offsets[relative] if relative else int(absolute)
+             for relative, absolute in PERIOD.findall(text)}
     if len(years) > 1:
         return clarify
     text = PERIOD.sub("", text).strip()

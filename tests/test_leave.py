@@ -37,7 +37,8 @@ class LeaveTests(unittest.TestCase):
 
     def test_balance(self):
         for text in (QUESTION, "my leave", f"my leave for {YEAR}", "my leave balance", "How much leave do I have left?",
-                     f"my annual leave balance for E 102 in {YEAR}", "my leave balance this year",
+                     f"my annual leave balance for E 102 in {YEAR}", f"my leave balance for the year {YEAR}",
+                     "my leave balance this year",
                      QUESTION.replace("102", " one zero two")):
             with self.subTest(text=text):
                 answer = self.ask(text, "answered", 1)
@@ -46,6 +47,10 @@ class LeaveTests(unittest.TestCase):
         for value in (0, 0.5):
             self.lookup.return_value = {"structuredContent": {**OK, "remaining_days": value}}
             self.assertIn(f"{value} days", self.ask(QUESTION, "answered", 1).text)
+        for stamp in (STAMP[:-6] + "Z", STAMP[:-6] + "+05:30"):
+            self.lookup.return_value = {"structuredContent": {**OK, "updated_at": stamp}}
+            source, = self.ask(QUESTION, "answered", 1).sources
+            self.assertEqual(datetime.fromisoformat(source["updated_at"]), datetime.fromisoformat(stamp))
 
     def test_pre_route_rejections(self):
         for text in ("My phone number is 202-555-0147. " + QUESTION.replace("102", "103"),
@@ -65,7 +70,7 @@ class LeaveTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.ask(text, "clarify")
         self.ask("What should I cook for dinner? E102", "out_of_scope")
-        for period in ("last year", "next year", str(YEAR - 1)):
+        for period in ("last year", "next year", str(YEAR - 1), f"the year {YEAR - 1}"):
             self.assertIn("current year", self.ask("My leave balance for " + period, "clarify").text)
             self.assertIn("current year", self.ask("my leave for " + period, "clarify").text)
         for key in ("target", "year"):
@@ -77,13 +82,16 @@ class LeaveTests(unittest.TestCase):
                {k: v for k, v in OK.items() if k != "updated_at"}]
         for key, values in {"remaining_days": [-1, True, float("inf"), float("nan"), "12"],
                             "year": [YEAR - 1, str(YEAR), True],
-                            "updated_at": [STAMP[:-6], "invalid", None]}.items():
+                            "updated_at": [STAMP[:-6], "invalid", None, STAMP.replace("T", "X"),
+                                           STAMP[:-6] + "+00:60"]}.items():
             bad.extend({**OK, key: v} for v in values)
-        for envelope in [{"structuredContent": item} for item in bad] + [
+        envelopes = [{"structuredContent": item} for item in bad] + [
                 {"structuredContent": OK, "isError": True}, {"content": [{"text": "12 days"}]},
-                {"error": {}, "structuredContent": OK}, None]:
-            self.lookup.return_value = envelope
-            self.assertIn("try again", self.ask(QUESTION, "unavailable", 1).text)
+                {"error": {}, "structuredContent": OK}, {"structuredContent": {"status": "error"}}, None]
+        for envelope in envelopes:
+            with self.subTest(envelope=envelope):
+                self.lookup.return_value = envelope
+                self.assertIn("try again", self.ask(QUESTION, "unavailable", 1).text)
         self.lookup.return_value = {"structuredContent": {"status": "denied"}}
         self.ask(QUESTION, "blocked", 1)
         self.lookup.return_value = {"structuredContent": {"status": "missing"}}
