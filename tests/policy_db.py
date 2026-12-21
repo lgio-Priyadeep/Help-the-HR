@@ -49,7 +49,8 @@ def ask(model, catalog=None, text=PARAPHRASE):
 
 
 def invalid_vectors(model):
-    for bad in ([1], [0]*768, *([x]+[1]*767 for x in (True, "1", math.nan, math.inf)), [1e-60]*768):
+    for bad in ([1], [0]*768, *([x]+[1]*767 for x in (True, "1", math.nan, math.inf)),
+                [1e-60]*768, [1e-30]+[0.]*767, [1e20]+[0.]*767):
         for doc in (True, False):
             broken = fake("invalid")
             broken.embed.side_effect = lambda text, document=False: bad if doc == document else unit(1)
@@ -105,6 +106,22 @@ def fixtures():
     build(base, model, 0, 0)
     build(base, other, 0, 0)
     build(second, model, 0, 4)
+
+    for invalid_norm in (0.0, 1e-30, 1e20):
+        with writer() as conn:
+            conn.execute("""UPDATE policy_embedding SET embedding=%s::vector
+                WHERE profile_id=%s AND chunk_id=%s""",
+                (str([invalid_norm] + [0.] * 767), pid, key))
+        with patch("app.policy.rank") as search, patch.object(model, "select") as selector:
+            for catalog in (base, second):
+                assert ask(model, catalog)["status"] == "unavailable"
+            search.assert_not_called()
+            selector.assert_not_called()
+        build(base, model, 1, 4)
+        assert ask(model)["status"] == "answered" and ask(model, second)["status"] == "unavailable"
+        build(base, model, 0, 0)
+        build(base, other, 0, 0)
+        build(second, model, 0, 4)
 
     updated = update_copy(model)
     with writer() as conn:
@@ -177,8 +194,9 @@ def live():
         assert not execute("SELECT 1 FROM policy_publication").fetchone()
     with TestClient(app) as client:
         assert client.post("/login").is_success
-        with patch("app.policy.rank") as search:
+        with patch("app.policy.retrieve", wraps=retrieve) as lookup, patch("app.policy.rank") as search:
             assert client.post("/ask", json={"question": base.queries[0][0]}).json()["status"] == "unavailable"
+            lookup.assert_called_once()
             search.assert_not_called()
         build(base, model, 3, 4)
         check(client, base.queries[0][0], key, base)

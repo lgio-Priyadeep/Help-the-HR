@@ -1,14 +1,22 @@
-# Helpdesk development handoff · 19 December 2026
+# Helpdesk development handoff · 21 December 2026
+
+## Resume in this checkout
+
+Open the existing `Help-the-HR` checkout in the new session. The verified implementation is in the uncommitted working tree on `main` at base `7810cf0`, including the new Gemini fixture scripts in `tests/`. Run `git status --short --branch`, `git diff --check`, and `python3 -I _tools/check_context.py --evidence`. Expect Phase 02 and 03 to pass and Phase 04 to be pending.
+
+Phase 03 passed the 62 Python tests, isolated PostgreSQL checks, live index recovery, and the hosted Gemini, mixed, keyless Ollama, and restored Gemini matrix. The local evidence is in `stages/03_policy-rag/output/check.md` and `stages/03_policy-rag/output/provider-matrix.vkEl1lL9/`. The disposable matrix stack was removed. The Gemini credential was configured privately in the ignored `.env` during verification. Check the intended Compose provider and running services before starting the next live checks.
+
+Start with the [Phase 04 Employee MCP check](stages/04_employee-mcp/CONTEXT.md#check) and the [authenticated leave commands](RUNBOOK.md#mcp-and-authenticated-leave). Prior integration runs verified the 12-day E102 balance and source timestamp, cross-employee denial, and policy availability during an isolated MCP outage. Phase 04 still needs its full acceptance run, including dispatch and database query counts, live role and credential checks, isolated balance edge cases, and malformed response handling. Record the result in `stages/04_employee-mcp/output/check.md` before advancing the [phase map](CONTEXT.md).
 
 ## Start on a new machine
 
 Check out the development checkpoint on `codex/helpdesk-handoff` or its merged successor. Record `git rev-parse HEAD` and `git status --short --branch`. The older base `6515479` lacks the policy, leave and voice work. Use the [portable setup](RUNBOOK.md#portable-first-run) before running any live inference.
 
-**Phase 03 is open.** The original workspace passed Phase 02. Private verdicts, database data, model files, browser profiles, recordings and credentials are excluded from Git. Reproduce [Phase 02](stages/02_foundation/CONTEXT.md) locally before claiming any later pass. A fresh clone should show local gate 02 and project phase 03. Follow the [phase map](CONTEXT.md) and [evidence rules](stages/CONTEXT.md). Use the [check template](_templates/check.md) in each ignored stage output folder. Never copy the original .env or attach raw logs.
+**Phase 04 is open.** The verification workspace passed Phases 02 and 03. Private verdicts, database data, model files, browser profiles, recordings and credentials are excluded from Git. Reproduce [Phase 02](stages/02_foundation/CONTEXT.md) and [Phase 03](stages/03_policy-rag/CONTEXT.md) locally before claiming any later pass. A fresh clone should show local gate 02 and project phase 04. Follow the [phase map](CONTEXT.md) and [evidence rules](stages/CONTEXT.md). Use the [check template](_templates/check.md) in each ignored stage output folder. Never copy the original .env or attach raw logs.
 
-## First debugging task
+## Historical mixed-provider debugging
 
-Reproduce [Phase 03](stages/03_policy-rag/CONTEXT.md) case 1 with Qwen routing and selection plus Gemini embeddings. The last run returned `unavailable` with no citation. The expected answer is 20 days with the complete section at `/policies/annual-leave/v1#entitlement`.
+The 18 December run of [Phase 03](stages/03_policy-rag/CONTEXT.md) case 1 returned `unavailable` with no citation. The 21 December live matrix passed with Qwen routing and selection plus hosted Gemini embeddings. It returned 20 days with the complete section at `/policies/annual-leave/v1#entitlement`.
 
 | Observation on 18 December | Interpretation |
 | --- | --- |
@@ -21,10 +29,9 @@ Before retrying, add temporary sanitized diagnostics around route validation in 
 
 ## Remaining acceptance work
 
-1. Verify Gemini cold publication and reuse, mixed case 1, all-local parity, restored Gemini reuse and isolated live recovery. Use the full Phase 03 contract for thresholds, citation versions, repair and invalid vectors.
-2. Repeat [employee MCP](stages/04_employee-mcp/CONTEXT.md) and [guardrails](stages/05_guardrails/CONTEXT.md) in order. Verify provider payloads, traces and failures with synthetic markers. A log search alone is insufficient.
-3. Complete [physical voice checks](stages/06_voice/CONTEXT.md) including microphone denial, cancellation, masking, audible local playback and no lookup for blocked speech.
-4. Follow [clean verification](stages/07_verification/CONTEXT.md) with observed [acceptance cases](TASKS.md) and the candidate README. [Submission](stages/08_submission/CONTEXT.md) remains separate and requires approval.
+1. Repeat [employee MCP](stages/04_employee-mcp/CONTEXT.md) and [guardrails](stages/05_guardrails/CONTEXT.md) in order. Verify provider payloads, traces and failures with synthetic markers. A log search alone is insufficient.
+2. Complete [physical voice checks](stages/06_voice/CONTEXT.md) including microphone denial, cancellation, masking, audible local playback and no lookup for blocked speech.
+3. Follow [clean verification](stages/07_verification/CONTEXT.md) with observed [acceptance cases](TASKS.md) and the candidate README. [Submission](stages/08_submission/CONTEXT.md) remains separate and requires approval.
 
 ## Historical scope
 

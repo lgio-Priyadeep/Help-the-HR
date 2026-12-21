@@ -1,7 +1,7 @@
 """Publish a complete calibrated policy set in one transaction."""
 import httpx
 
-from app.catalog import Catalog, rank, ready, vector
+from app.catalog import MAX_VECTOR_NORM, MIN_VECTOR_NORM, Catalog, rank, ready, vector
 from app.providers import create_providers
 from db.migrate import connect
 
@@ -32,15 +32,21 @@ def publish(conn, catalog, providers, calls):
     cutoff = ready(conn, catalog, profile)
     if cutoff is not None:
         return cutoff
+    norm_bounds = MIN_VECTOR_NORM, MAX_VECTOR_NORM
     for key, doc in catalog.docs.items():
-        if conn.execute("SELECT 1 FROM policy_embedding WHERE profile_id=%s AND chunk_id=%s",
-                        (profile, key)).fetchone():
+        if conn.execute("""SELECT 1 FROM policy_embedding
+            WHERE profile_id=%s AND chunk_id=%s AND vector_norm(embedding) BETWEEN %s AND %s""",
+            (profile, key, *norm_bounds)).fetchone():
             continue
         calls["documents"] += 1
         embedding = vector(providers.embed(doc[-1], document=True))
         conn.execute("DELETE FROM policy_publication WHERE profile_id=%s AND %s=ANY(chunk_ids)",
                      (profile, key))
-        conn.execute("INSERT INTO policy_embedding VALUES (%s,%s,%s::vector)", (key, profile, embedding))
+        conn.execute("""INSERT INTO policy_embedding (chunk_id, profile_id, embedding)
+            VALUES (%s,%s,%s::vector) ON CONFLICT (chunk_id, profile_id)
+            DO UPDATE SET embedding=excluded.embedding
+            WHERE vector_norm(policy_embedding.embedding) NOT BETWEEN %s AND %s""",
+            (key, profile, embedding, *norm_bounds))
 
     scores = []
     for text, expected in catalog.queries:

@@ -136,30 +136,44 @@ class Providers:
         messages = [{"role": "system", "content": instruction},
                     {"role": "user", "content": prompt}]
         if name == "gemini":
-            result = self.post(name, f"/{self.model}:generateContent",
-                contents=[{"parts": [{"text": instruction + "\n" + prompt}]}],
-                generationConfig={"responseMimeType": "application/json",
-                                  "responseJsonSchema": schema})
-            raw = result["candidates"][0]["content"]["parts"][-1]["text"]
+            path = f"/{self.model}:generateContent"
+            payload = {
+                "contents": [{"parts": [{"text": instruction + "\n" + prompt}]}],
+                "generationConfig": {"responseMimeType": "application/json",
+                                     "responseJsonSchema": schema},
+            }
+            fields = ("candidates", 0, "content", "parts", -1, "text")
         elif name == "ollama":
-            result = self.post(name, "/api/chat", model=self.model, messages=messages,
-                               stream=False, think=False, format=schema,
-                               options={"temperature": 0, "num_ctx": 2048})
-            raw = result["message"]["content"]
+            path = "/api/chat"
+            payload = {
+                "model": self.model, "messages": messages,
+                "stream": False, "think": False, "format": schema,
+                "options": {"temperature": 0, "num_ctx": 2048},
+            }
+            fields = ("message", "content")
         elif name == "anthropic":
-            result = self.post(name, "/messages", model=self.model, system=instruction,
-                               max_tokens=512, messages=messages[1:],
-                               output_config={"format": {"type": "json_schema", "schema": schema}})
-            raw = result["content"][0]["text"]
+            path = "/messages"
+            payload = {
+                "model": self.model, "system": instruction, "max_tokens": 512,
+                "messages": messages[1:],
+                "output_config": {"format": {"type": "json_schema", "schema": schema}},
+            }
+            fields = ("content", 0, "text")
         else:
             fmt = {"type": "json_schema", "json_schema": {
                 "name": "result", "strict": True, "schema": schema}}
-            result = self.post(name, "/chat/completions", model=self.model,
-                               messages=messages, response_format=fmt)
-            raw = result["choices"][0]["message"]["content"]
+            path = "/chat/completions"
+            payload = {"model": self.model, "messages": messages, "response_format": fmt}
+            fields = ("choices", 0, "message", "content")
         try:
+            raw = self.post(name, path, **payload)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return None
+        try:
+            for field in fields:
+                raw = raw[field]
             return json.loads(raw)
-        except (ValueError, TypeError):
+        except (KeyError, IndexError, TypeError, ValueError):
             return None
 
     def route(self, text: str) -> dict:

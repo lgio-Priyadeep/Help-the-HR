@@ -1,10 +1,10 @@
 ---
 kind: pipeline
-active: "03"
+active: "04"
 ---
 # Helpdesk build and submission — phase map
 
-**Resume [Phase 03 · Policy RAG](stages/03_policy-rag/CONTEXT.md).** Read the [latest mixed-provider findings](HANDOFF.md#first-debugging-task) and [portable runbook](RUNBOOK.md#portable-first-run) before retrying. Follow the [handoff rules](stages/CONTEXT.md) for sign-off.
+**Resume [Phase 04 · Employee MCP](stages/04_employee-mcp/CONTEXT.md).** Use the [authenticated leave checks](RUNBOOK.md#mcp-and-authenticated-leave) and follow the [handoff rules](stages/CONTEXT.md) for sign-off.
 
 | Phase | Contract or reference | Purpose |
 | --- | --- | --- |

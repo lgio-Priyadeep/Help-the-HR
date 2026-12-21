@@ -8,6 +8,10 @@ from pathlib import Path
 from app.guards import normalize
 
 ROOT = Path(__file__).resolve().parents[1] / "policies"
+# pgvector cosine accumulates squared components in float32. Keep the
+# squared norm in its normal range with room for rounding near overflow.
+MIN_VECTOR_NORM = 2.0 ** -63
+MAX_VECTOR_NORM = 2.0 ** 63
 CALIBRATION = [
     ("How many annual leave days do full-time employees get?", "annual-leave"),
     ("How do I connect to the company VPN?", "vpn-access"),
@@ -46,8 +50,8 @@ def vector(values):
         raise ValueError("Expected 768 numbers")
     stored = array("f", values)
     norm = math.hypot(*stored)
-    if not math.isfinite(norm) or norm == 0:
-        raise ValueError("Invalid vector norm")
+    if not MIN_VECTOR_NORM <= norm <= MAX_VECTOR_NORM:
+        raise ValueError("Vector norm is outside the cosine scoring range")
     return str(stored.tolist())
 
 
@@ -58,8 +62,8 @@ def ready(conn, catalog, profile):
         AND cardinality(chunk_ids) = (
             SELECT count(*) FROM policy_embedding e
             WHERE e.profile_id = p.profile_id AND e.chunk_id = ANY(p.chunk_ids)
-            AND vector_norm(e.embedding) > 0)
-    """, (profile, catalog.digest, catalog.ids)).fetchone()
+            AND vector_norm(e.embedding) BETWEEN %s AND %s)
+    """, (profile, catalog.digest, catalog.ids, MIN_VECTOR_NORM, MAX_VECTOR_NORM)).fetchone()
     if row and -1 <= row[0] <= 1:
         return row[0]
 

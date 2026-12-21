@@ -25,6 +25,12 @@ pwsh -NoProfile -File tests/leave_isolated.ps1
 
 These scripts build random Compose projects and remove their own volumes. Never set DISPOSABLE on the main project. Never use `down -v` on it. Use `docker compose stop` to preserve demo data. Keep .env private and avoid printing expanded Compose configuration.
 
+## Gemini fixture without API quota
+
+From a configured checkout, run `bash tests/gemini_fixture.sh`. The runner uses a disposable Compose database and an in-process Gemini HTTP fixture with its own dummy key. It checks request and response handling, publication and reuse, and all six policy cases against real PostgreSQL. The fixture takes no Gemini quota.
+
+Run `bash tests/gemini_fixture.sh --mixed` for Phase 03 case 1 with live `qwen3:4b` routing and evidence selection and synthetic Gemini embeddings. The local Ollama server must be reachable from the disposable container at the configured `OLLAMA_BASE_URL`. Use the portable provider matrix for checks that require real Gemini embeddings.
+
 ## Portable provider matrix
 
 Live requests use synthetic data and may consume quota. Set GEMINI_API_KEY privately in .env. Leave all model and embedding overrides blank. Start with MODEL_PROVIDER=gemini. Each time you change settings repeat these commands, including the separate publication check.
