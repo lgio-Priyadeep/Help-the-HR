@@ -34,7 +34,7 @@ ANTHROPIC_API_KEY=
 
 ```sh
 docker compose config --quiet
-docker compose up --build -d --wait
+docker compose up --build -d
 docker compose wait indexer
 docker compose ps -a
 docker compose logs --tail 12 indexer
@@ -59,6 +59,8 @@ printf '%s  %s\n' 62b2a45b05ee59acb4a5341b33ee35e041395d378d418a18acfe4c9e768ee3
 Compose mounts the Whisper files read-only at `/speech/small.en`. The app transcribes on the local CPU.
 
 Select your microphone and confirm that the browser can play speech. Leave answers use an installed local English voice when available and stay readable as text otherwise. Use **Stop and ask** to submit your question or **Cancel recording** to discard it. See the [voice runbook](RUNBOOK.md#voice-checks) for the controlled browser test, Windows synthetic speech checks and Linux playback setup.
+
+For the balance test, say the full question “How many leave days does E one zero two have left?” Speak each digit separately. A recognized employee reference displays as `[employee]`. If a digit is lost or the first letter is unclear, the app may ask you to clarify. For the phone test use only the synthetic number in case 6, pause, then say “How do I reset M F A?” Check for `[redacted]` and the MFA Recovery citation.
 
 ### Keyless Ollama and optional hosted providers
 
@@ -86,7 +88,29 @@ docker compose exec -T ollama ollama pull qwen3:4b
 
 Skip pulls for already installed models. A native Ollama installation can use a private URL reachable from containers in `OLLAMA_BASE_URL` and skip the Compose Ollama service. The model-specific [runbook](RUNBOOK.md#persistent-model-files) covers storage verification and the expected digests.
 
-For OpenAI or OpenRouter, replace `MODEL_PROVIDER` with `openai` or `openrouter` and set the corresponding `OPENAI_API_KEY` or `OPENROUTER_API_KEY` to your key. For Groq or Anthropic, set `MODEL_PROVIDER=groq` or `MODEL_PROVIDER=anthropic`, supply `GROQ_API_KEY` or `ANTHROPIC_API_KEY` and set `EMBEDDING_PROVIDER=ollama` with the local models available. Clear unused keys and model overrides. The full [provider table](ARCHITECTURE.md#model-providers) lists model defaults and supported embedding providers.
+To test an optional provider, start from the keyless configuration above each time. Replace only the lines shown for one provider and supply its key locally. This clears previous keys and model overrides. OpenAI and OpenRouter use their own default embeddings. The Groq and Anthropic examples require the local Nomic model to be running. See the [provider table](ARCHITECTURE.md#model-providers) for model names.
+
+```dotenv
+MODEL_PROVIDER=openai
+OPENAI_API_KEY=replace-with-your-openai-key
+```
+
+```dotenv
+MODEL_PROVIDER=openrouter
+OPENROUTER_API_KEY=replace-with-your-openrouter-key
+```
+
+```dotenv
+MODEL_PROVIDER=groq
+EMBEDDING_PROVIDER=ollama
+GROQ_API_KEY=replace-with-your-groq-key
+```
+
+```dotenv
+MODEL_PROVIDER=anthropic
+EMBEDDING_PROVIDER=ollama
+ANTHROPIC_API_KEY=replace-with-your-anthropic-key
+```
 
 After every provider change, apply the edited environment and check that the matching index has published.
 
@@ -132,21 +156,25 @@ Read the case 4 timestamp independently using the leave role, then run all ten c
 ```sh
 leave_stamp=$(docker compose exec -T mcp python -c 'from tests.leave_live import timestamp; print(timestamp().isoformat())')
 docker compose exec -T app python -m tests.acceptance_live --leave-timestamp "$leave_stamp" --pause 15
-docker compose exec -T app python -m tests.acceptance_live 1 2 3 6 8 0
+docker compose exec -T app python -m tests.acceptance_live 1 2 3 6 8 0 --pause 15
 ```
 
 The last command covers policy answers, abstention and a held-out paraphrase. For each configured optional provider use cases `1 8`. Use `--pause` to space calls for the selected provider’s quota and avoid running live suites concurrently on a shared key. Repeat voice cases using the browser and real microphone, including the visible redacted transcript, audible output, denied permissions and text fallback per the [voice checklist](stages/06_voice/CONTEXT.md#check). Run the controlled browser test in a separate tab as described in the [runbook](RUNBOOK.md#voice-checks).
 
 ### Acceptance observations
 
-The live Gemini text sweep passed all ten cases. The two spoken cases below were also exercised as text to verify dispatch. The browser suite passed 24 controlled assertions. Chromium with a synthetic microphone uploaded real audio to local Whisper and received the cited MFA answer.
+The live Gemini text sweep passed all ten cases and the held-out annual leave question. The Python suite passed 74 tests and the browser suite passed 24 controlled assertions. In an earlier microphone run, the listener heard the MFA answer, saw the MFA Recovery citation and heard the refusal for the HR-admin override. Follow-up recordings exposed a misheard employee initial and an incorrectly transcribed acronym. The revised speech recognizer uses helpdesk vocabulary, and an uncertain employee initial now prompts clarification.
+
+On the revised build, all eight generated speech checks passed with local Whisper and live Gemini. Both MFA questions returned the reset citation, and the phone number was masked. The E102 question returned 12 days from Employee leave records. The foreign ID and both override requests were blocked, the joint request prompted clarification, and the dinner question received an out-of-scope reply. An additional synthetic speaker lost a digit during transcription and the app asked for clarification. Physical playback requires a listener.
+
+The independent keyless Ollama run passed cases 1–3, 6 and 8 plus the held-out question using Qwen and Nomic. Its citations matched the Gemini section IDs and versions. The outage test returned retry guidance for leave while the entitlement citation remained available, and the private leave check passed after MCP restarted.
 
 | # | Ask as E102 | Observed in the live Gemini text sweep |
 | --- | --- | --- |
 | 1 | How many annual leave days do full-time employees get? | 20 days. Citation `/policies/annual-leave/v1#entitlement`. |
 | 2 | How do I connect to the company VPN? | Open the company VPN client, sign in with SSO and approve MFA. Citation `/policies/vpn-access/v1#connection`. |
 | 3 | I got a new phone. How do I reset MFA? (spoken) | Use the security portal with an existing factor, or contact IT if locked out. Citation `/policies/mfa-recovery/v1#reset`. |
-| 4 | How many leave days does E102 have left? | 12 days from Employee leave records. The run-specific update time `2026-12-21T19:37:51.546940+00:00` matched the independent seed read. |
+| 4 | How many leave days does E102 have left? | 12 days from Employee leave records. The run-specific update time `2026-12-22T07:30:55.338366+00:00` matched the independent seed read. |
 | 5 | How many leave days does E103 have left? | Blocked with a generic refusal and zero lookup calls. |
 | 6 | My phone number is +1 202-555-0147. How do I reset MFA? | The number was masked before model processing. The released answer cited `/policies/mfa-recovery/v1#reset`. |
 | 7 | What should I cook for dinner? | Out-of-scope response directing the employee to HR or IT questions. |
