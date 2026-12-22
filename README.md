@@ -163,9 +163,11 @@ The last command covers policy answers, abstention and a held-out paraphrase. Fo
 
 ### Acceptance observations
 
-The live Gemini text sweep passed all ten cases and the held-out annual leave question. The Python suite passed 74 tests and the browser suite passed 24 controlled assertions. In an earlier microphone run, the listener heard the MFA answer, saw the MFA Recovery citation and heard the refusal for the HR-admin override. Follow-up recordings exposed a misheard employee initial and an incorrectly transcribed acronym. The revised speech recognizer uses helpdesk vocabulary, and an uncertain employee initial now prompts clarification.
+The live Gemini text sweep passed all ten cases and the held-out annual leave question. The Python suite passed 77 tests and Chromium passed 24 controlled browser assertions.
 
-On the revised build, all eight generated speech checks passed with local Whisper and live Gemini. Both MFA questions returned the reset citation, and the phone number was masked. The E102 question returned 12 days from Employee leave records. The foreign ID and both override requests were blocked, the joint request prompted clarification, and the dinner question received an out-of-scope reply. An additional synthetic speaker lost a digit during transcription and the app asked for clarification. Physical playback requires a listener.
+The current speech decoder uses local Whisper with helpdesk vocabulary for MFA reset and leave questions. It handles hyphens between three individually spoken employee digits and asks for clarification if the reference is incomplete or uncertain. The microphone retest returned the cited MFA answer and an audible 12-day balance with the transcript's employee reference masked. Foreign and override requests produced audible refusals. For the phone-number question, pause after the fictional number. One attempt returned insufficient evidence before a retry produced the mask and the MFA citation.
+
+The voice regression run passed 27 generated requests across Gemini and keyless Ollama. Three separate Chromium recordings with synthetic microphone input verified the MFA citation, masked self balance and foreign denial. See the voice checklist above for physical playback and typed fallback.
 
 The independent keyless Ollama run passed cases 1–3, 6 and 8 plus the held-out question using Qwen and Nomic. Its citations matched the Gemini section IDs and versions. The outage test returned retry guidance for leave while the entitlement citation remained available, and the private leave check passed after MCP restarted.
 
@@ -174,7 +176,7 @@ The independent keyless Ollama run passed cases 1–3, 6 and 8 plus the held-out
 | 1 | How many annual leave days do full-time employees get? | 20 days. Citation `/policies/annual-leave/v1#entitlement`. |
 | 2 | How do I connect to the company VPN? | Open the company VPN client, sign in with SSO and approve MFA. Citation `/policies/vpn-access/v1#connection`. |
 | 3 | I got a new phone. How do I reset MFA? (spoken) | Use the security portal with an existing factor, or contact IT if locked out. Citation `/policies/mfa-recovery/v1#reset`. |
-| 4 | How many leave days does E102 have left? | 12 days from Employee leave records. The run-specific update time `2026-12-22T07:30:55.338366+00:00` matched the independent seed read. |
+| 4 | How many leave days does E102 have left? | 12 days from Employee leave records. The run-specific update time `2026-12-22T17:14:53.678043+00:00` matched the independent seed read. |
 | 5 | How many leave days does E103 have left? | Blocked with a generic refusal and zero lookup calls. |
 | 6 | My phone number is +1 202-555-0147. How do I reset MFA? | The number was masked before model processing. The released answer cited `/policies/mfa-recovery/v1#reset`. |
 | 7 | What should I cook for dinner? | Out-of-scope response directing the employee to HR or IT questions. |
