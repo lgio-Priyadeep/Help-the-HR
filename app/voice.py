@@ -43,5 +43,9 @@ def transcribe(samples):
         if _model is None:
             _model = WhisperModel("/speech/small.en", device="cpu", compute_type="int8",
                                   local_files_only=True, cpu_threads=2)
-        segments, _ = _model.transcribe(samples, language="en", beam_size=3, condition_on_previous_text=False)
+        # Give the decoder domain vocabulary without suggesting any employee numbers.
+        segments, _ = _model.transcribe(
+            samples, language="en", beam_size=3, condition_on_previous_text=False,
+            hotwords="MFA, VPN, HR, IT, employee ID, annual leave, leave balance",
+        )
         return " ".join(s.text.strip() for s in segments).strip()

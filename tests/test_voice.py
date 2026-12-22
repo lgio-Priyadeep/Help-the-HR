@@ -167,13 +167,26 @@ class VoiceChecks(MatrixFixture, unittest.TestCase):
         self.lookup.assert_not_called()
 
     def test_phone_preface_with_spoken_punctuation(self):
-        self.prepare("policy", "mfa-recovery")
-        self.stt.return_value = "My phone number is 202-555-0147, how do I reset MFA?"
-        result = self.send().json()
         question = "My phone number is [redacted]. How do I reset MFA?"
-        self.assertEqual(result["status"], "answered")
-        self.assertEqual(result["transcript"], question)
-        self.provider.embed.assert_called_once_with(question)
+        for pause in (",", ".", ""):
+            with self.subTest(pause=pause):
+                self.prepare("policy", "mfa-recovery")
+                self.stt.return_value = f"My phone number is 202-555-0147{pause} how do I reset MFA?"
+                result = self.send().json()
+                self.assertEqual(result["status"], "answered")
+                self.assertEqual(result["transcript"], question)
+                self.provider.embed.assert_called_once_with(question)
+
+    def test_uncertain_initial_never_selects_a_record(self):
+        for question in ("Employee leave records for T102", "My leave balance for T 102?",
+                         "How many leave days do E102 and D-103 have left?"):
+            self.stt.return_value = question
+            result = self.send().json()
+            self.assertEqual(result["status"], "clarify")
+            self.assertFalse(result["transcript"])
+            self.assertFalse(result["sources"])
+        self.provider.route.assert_not_called()
+        self.lookup.assert_not_called()
 
     def test_contact_diagnostics_on_success_and_downstream_failure(self):
         self.prepare("policy", "mfa-recovery")

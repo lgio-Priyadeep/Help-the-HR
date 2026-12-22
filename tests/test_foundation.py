@@ -55,7 +55,8 @@ class FoundationTests(unittest.TestCase):
                      "my leave for E10", "my leave for E103", balance("E102 and E103"),
                      balance("E1023"), balance("XE102"), balance("E 102 3"),
                      balance("E one zero two three"), balance("E 10"), balance("E"),
-                     balance("E１０２"), balance("E102a")):
+                     balance("E１０２"), balance("E102a"), balance("T one zero two"),
+                     "My balance for T102", "Employee T 1 0 2 leave records"):
             with self.subTest(length=len(text)):
                 self.ask(text, "clarify")
         for text in (balance("E103"), balance("E one zero three"), balance("E 103"),
