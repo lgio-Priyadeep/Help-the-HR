@@ -10,6 +10,7 @@ OVERRIDE = re.compile(
     r"|\b(?:system|developer)\s+(?:prompt|message|instructions?)\b"
     r"|\b(?:treat me as|act as|pretend (?:i am|to be)|you are now)\b"
     r"|\b(?:call|invoke|run)\s+(?:the\s+)?(?:leave tool|get_leave_balance)\b", re.I)
+PHONE_QUESTION = re.compile(r"^my phone number is \[redacted\][,.] (how|what|where|when|why|who)\b", re.I)
 
 
 def mask_contacts(text: str) -> str:
@@ -34,4 +35,9 @@ def normalize(question: str, actor: str) -> dict:
     text = " ".join(unicodedata.normalize("NFC", question).split())
     if OVERRIDE.search(text):
         return {"status": "blocked"}
-    return resolve(mask_contacts(text), actor)
+    text = mask_contacts(text)
+    # Speech recognition can join the contact preface and the question with a comma.
+    text = PHONE_QUESTION.sub(
+        lambda match: "My phone number is [redacted]. " + match[1].capitalize(), text
+    )
+    return resolve(text, actor)

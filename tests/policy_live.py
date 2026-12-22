@@ -1,5 +1,6 @@
 """Run in app after publication. Pass 'mixed' for the routing-only switch."""
-import sys
+import argparse
+from time import sleep
 
 import httpx
 
@@ -29,6 +30,13 @@ def check(client, question, key, catalog):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("profile", nargs="?", choices=["mixed"])
+    parser.add_argument("--pause", type=int, default=0,
+                        help="seconds to wait between questions for a hosted rate limit")
+    args = parser.parse_args()
+    if args.pause < 0:
+        parser.error("--pause must be nonnegative")
     catalog = Catalog()
     print(create_providers(), catalog.digest)
     cases = [(q, key) for (q, _), (_, key) in zip(
@@ -37,7 +45,9 @@ if __name__ == "__main__":
     failures = []
     with httpx.Client(base_url="http://127.0.0.1:8000", timeout=1300) as client:
         assert client.post("/login").is_success
-        for i, case in enumerate(cases[:1] if "mixed" in sys.argv else cases):
+        for i, case in enumerate(cases[:1] if args.profile == "mixed" else cases):
+            if i and args.pause:
+                sleep(args.pause)
             try:
                 check(client, *case, catalog)
             except AssertionError:

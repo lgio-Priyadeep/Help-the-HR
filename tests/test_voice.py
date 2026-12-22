@@ -166,6 +166,15 @@ class VoiceChecks(MatrixFixture, unittest.TestCase):
         self.provider.route.assert_not_called()
         self.lookup.assert_not_called()
 
+    def test_phone_preface_with_spoken_punctuation(self):
+        self.prepare("policy", "mfa-recovery")
+        self.stt.return_value = "My phone number is 202-555-0147, how do I reset MFA?"
+        result = self.send().json()
+        question = "My phone number is [redacted]. How do I reset MFA?"
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual(result["transcript"], question)
+        self.provider.embed.assert_called_once_with(question)
+
     def test_contact_diagnostics_on_success_and_downstream_failure(self):
         self.prepare("policy", "mfa-recovery")
         phone = "two zero two five five five zero one four seven"

@@ -2,7 +2,7 @@
 
 ## Resume in this checkout
 
-Open the existing `Help-the-HR` checkout on `main` at `f56cb57` with the Phase 06 implementation and handoff changes in the working tree. Run `git status --short --branch`, `git diff --check`, and `python3 -I _tools/check_context.py --evidence`. Expect Phases 02–06 to pass and Phases 07–08 to be pending. Resume at [Phase 07 Verification](stages/07_verification/CONTEXT.md).
+Open the existing `Help-the-HR` checkout on `codex/phase-07-verification` or its merged successor. Run `git status --short --branch`, `git diff --check`, and `python3 -I _tools/check_context.py --evidence`. Expect Phases 02–06 to pass. Follow the active phase in [CONTEXT.md](CONTEXT.md). The ignored `stages/07_verification/output/check.md` records the revisions, live coverage and any remaining Phase 07 checks.
 
 Phase 03 passed the 62 Python tests, isolated PostgreSQL checks, live index recovery, and the hosted Gemini, mixed, keyless Ollama, and restored Gemini matrix. The local evidence is in `stages/03_policy-rag/output/check.md` and `stages/03_policy-rag/output/provider-matrix.vkEl1lL9/`. The disposable matrix stack was removed. The Gemini credential was configured privately in the ignored `.env` during verification. Check the intended Compose provider and running services before starting the next live checks.
 
@@ -36,7 +36,7 @@ The [Phase 06 Voice checks](stages/06_voice/CONTEXT.md#check) passed with a phys
 
 Check out the development checkpoint on `codex/helpdesk-handoff` or its merged successor. Record `git rev-parse HEAD` and `git status --short --branch`. The older base `6515479` lacks the policy, leave and voice work. Use the [portable setup](RUNBOOK.md#portable-first-run) before running any live inference.
 
-**Phase 07 is pending.** The current workspace passed Phases 02–06. Private verdicts, database data, model files, browser profiles, recordings and credentials are excluded from Git. Reproduce the prerequisite checks on a new machine before signing off a later phase. Follow the [phase map](CONTEXT.md) and [evidence rules](stages/CONTEXT.md). Use the [check template](_templates/check.md) in each ignored stage output folder. Never copy the original .env or attach raw logs.
+The current workspace passed Phases 02–06. Private verdicts, database data, model files, browser profiles, recordings and credentials are excluded from Git. Reproduce the prerequisite checks on a new machine before signing off a later phase. Follow the [phase map](CONTEXT.md) and [evidence rules](stages/CONTEXT.md). Use the [check template](_templates/check.md) in each ignored stage output folder. Never copy the original .env or attach raw logs.
 
 ## Historical mixed-provider debugging
 
