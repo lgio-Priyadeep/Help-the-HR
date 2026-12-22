@@ -9,7 +9,8 @@ EMPLOYEE = re.compile(
 INCOMPLETE = re.compile(rf"\be\b(?!\s+{DIGIT})", re.I)
 # A misheard initial must never turn an uncertain reference into self service.
 ID_CONTEXT = re.compile(r"\b(?:employees?|leaves?|pto|vacation|balances?)\b", re.I)
-UNCLEAR_ID = re.compile(rf"\b[a-df-z](?:[ -]?\d{{3}}|(?:[ -](?:\d|{WORD})){{3}})\b", re.I)
+UNCLEAR_ID = re.compile(
+    rf"\b[a-df-z](?:[ -]?\d{{3}}|\d[ -]\d[ -]\d|(?:[ -](?:\d|{WORD})){{3}})\b", re.I)
 DIGIT_WORD = re.compile(WORD, re.I)
 TOPIC = re.compile(r"\b(?:leave|pto|balances?)\b", re.I)
 UNCERTAIN = re.compile(

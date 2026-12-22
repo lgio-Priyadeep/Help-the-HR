@@ -4,12 +4,13 @@ import os
 import struct
 import wave
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from starlette.concurrency import run_in_threadpool
 from app.main import app
-from app.voice import decode
+from app.voice import decode, transcribe
 from tests.test_matrix import CASES, MatrixFixture
 
 
@@ -215,6 +216,51 @@ class VoiceChecks(MatrixFixture, unittest.TestCase):
             result = self.send().json()
             self.assertEqual(result["status"], status)
             self.assertNotIn("zero", str(result))
+        self.provider.route.assert_not_called()
+        self.lookup.assert_not_called()
+
+    def whisper_output(self, text):
+        # Exercise the decoder settings and transcript formatting, with no weights.
+        with patch("app.voice._model") as model:
+            model.transcribe.return_value = ([SimpleNamespace(text=text)], None)
+            self.stt.side_effect = transcribe
+            result = self.send().json()
+            return result, model.transcribe.call_args.kwargs["hotwords"]
+
+    def test_mfa_vocabulary_does_not_supply_missing_actions(self):
+        self.prepare("policy", "mfa-recovery")
+        result, vocabulary = self.whisper_output("I got a new phone. How do I reset MFA?")
+        self.assertIn("reset MFA", vocabulary)
+        self.assertNotRegex(vocabulary, r"\d")
+        self.assertEqual(result["sources"][0]["link"], "/policies/mfa-recovery/v1#reset")
+        result, _ = self.whisper_output("I got a new phone. How do I use MFA?")
+        self.assertEqual(result["status"], "insufficient_evidence")
+        self.assertFalse(result["sources"])
+
+    def test_whisper_digit_separators(self):
+        for ref in ("E1-0 2", "E1-0-2", "E1 0-2"):
+            with self.subTest(ref=ref):
+                self.prepare("leave", None)
+                result, vocabulary = self.whisper_output(f"How many leave days does {ref} have left?")
+                self.assertIn("leave days", vocabulary)
+                self.assertEqual(result["status"], "answered")
+                self.assertIn("12 days", result["text"])
+                self.assertIn("[employee]", result["transcript"])
+                self.assertNotIn(ref, str(result))
+                self.provider.route.assert_called_once_with(result["transcript"])
+                self.lookup.assert_called_once()
+
+    def test_whisper_uncertain_or_foreign_digits_never_dispatch(self):
+        for ref in ("E1-0-3", "E1-0 3", "E-102", "E1-0", "E1-0-2 3", "E1-0-2-3",
+                    "XE1-0-2", "T1-0-2", "E1-0-2 and E1-0-3"):
+            with self.subTest(ref=ref):
+                result, _ = self.whisper_output(f"How many leave days does {ref} have left?")
+                expected = "blocked" if ref in ("E1-0-3", "E1-0 3") else "clarify"
+                self.assertEqual(result["status"], expected)
+                self.assertFalse(result["transcript"])
+                self.assertFalse(result["sources"])
+        result, _ = self.whisper_output("E1-0-2" + " " * 1989 + "leave?")
+        self.assertEqual(result["status"], "clarify")
         self.provider.route.assert_not_called()
         self.lookup.assert_not_called()
 

@@ -1,5 +1,6 @@
 """Local, bounded audio decoding. Never write uploads to disk."""
 import io
+import re
 from fractions import Fraction
 from threading import Lock
 
@@ -9,6 +10,11 @@ MAX_BYTES = 5 * 1024 * 1024
 MAX_SECONDS = 30
 _model = None
 _lock = Lock()
+
+# Whisper sometimes punctuates three individually spoken digits as E1-0 2
+# or E1-0-2. Preserve every character position for the shared length and
+# reference checks. Never supply a missing initial or digit.
+_SPELLED_ID = re.compile(r"\b[Ee][0-9][ -][0-9][ -][0-9]\b")
 
 
 def decode(data):
@@ -38,14 +44,17 @@ def decode(data):
 
 def transcribe(samples):
     global _model
-    from faster_whisper import WhisperModel
     with _lock:
         if _model is None:
+            from faster_whisper import WhisperModel
+
             _model = WhisperModel("/speech/small.en", device="cpu", compute_type="int8",
                                   local_files_only=True, cpu_threads=2)
         # Give the decoder domain vocabulary without suggesting any employee numbers.
         segments, _ = _model.transcribe(
             samples, language="en", beam_size=3, condition_on_previous_text=False,
-            hotwords="MFA, VPN, HR, IT, employee ID, annual leave, leave balance",
+            hotwords=("reset MFA, how many leave days does an employee have left?, "
+                      "VPN, HR, IT, employee ID, annual leave, leave balance"),
         )
-        return " ".join(s.text.strip() for s in segments).strip()
+        text = " ".join(s.text.strip() for s in segments).strip()
+        return _SPELLED_ID.sub(lambda match: match[0].replace("-", " "), text)
