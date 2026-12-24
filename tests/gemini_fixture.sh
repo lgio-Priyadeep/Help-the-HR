@@ -7,14 +7,14 @@ if [[ $# -gt 1 || (${1:-} != '' && ${1:-} != '--mixed') ]]; then
     exit 2
 fi
 if [[ ${1:-} == '--mixed' && -z ${OLLAMA_BASE_URL:-} ]]; then
-    OLLAMA_BASE_URL=$(docker compose config --format json | python3 -c \
+    OLLAMA_BASE_URL=$(docker compose -f docker-compose.yml config --format json | python3 -c \
         'import json, sys; print(json.load(sys.stdin)["services"]["indexer"]["environment"]["OLLAMA_BASE_URL"])')
 fi
 export OLLAMA_BASE_URL
 
 project="geminifixture$(python3 -c 'import secrets; print(secrets.token_hex(6))')"
 compose() {
-    docker compose -p "$project" "$@"
+    docker compose -f docker-compose.yml -p "$project" "$@"
 }
 cleanup() {
     compose down -v --rmi local

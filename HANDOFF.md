@@ -1,8 +1,45 @@
-# Helpdesk development handoff · 21 December 2026
+# Helpdesk development handoff · 22 December 2026
 
-## Resume in this checkout
+## Ticket implementation candidate
 
-Open the existing `Help-the-HR` checkout on `codex/phase-07-verification` or its merged successor. Run `git status --short --branch`, `git diff --check`, and `python3 -I _tools/check_context.py --evidence`. Expect Phases 02–06 to pass. Follow the active phase in [CONTEXT.md](CONTEXT.md). The ignored `stages/07_verification/output/check.md` records the revisions, live coverage and any remaining Phase 07 checks.
+Phase 08 now includes the PostgreSQL mock, opt-in board adapter, confirmation and recovery UI, and controlled integration tests. Use the [phase map](CONTEXT.md) for current revalidation. Keep live creation disabled until Phase 07 passes for this candidate and an authorized test board is ready. The baseline below predates ticketing. Use the [ticket runbook](RUNBOOK.md#ticket-checks) for upgrade and verification.
+
+## Pre-ticket baseline
+
+**Phase 07 passed. Resume [Phase 08 · Ticketing](stages/08_ticketing/CONTEXT.md).** Use the verified local revision `29b2a22e780837be485ae8eed7e1690706ffa7f2ca09f3d279fc9c5926f64a6c` as the pre-ticket baseline. The initial and final clean candidates, provider switches, independent keyless stack and physical voice retest are recorded in `stages/07_verification/output/check.md`.
+
+The final revision passed 77 Python tests, 24 Chromium assertions, all ten live Gemini cases plus the held-out question and the six required keyless Ollama cases. The listener confirmed all eight physical microphone replies after microphone permission was enabled for the temporary localhost page. The optional ticket feature was excluded. The previous phase's fixed speech behavior and known retry during the phone-number case are recorded in `stages/06_voice/output/check.md`.
+
+Cleanup was checked again after sign-off. The temporary checkouts, test files, Docker resources and test listeners are gone. The original checkout, private configuration, demo data and external models are available for the next session.
+
+Implement mock tickets and opt-in monday.com creation in Phase 08. Recheck affected prerequisites and verify the new candidate through Phase 07 before signing off Phase 08. Run `git rev-parse HEAD`, `git status --short --branch`, `git diff --check` and `python3 -I _tools/check_context.py --evidence` from this original workspace. Ticketing and submission are pending.
+
+## Phase 08 planning audit
+
+Seven review waves are complete. Resume at implementation in the [ticketing plan](stages/08_ticketing/CONTEXT.md#process). The design review covered eligibility, redacted previews, separate database privileges, atomic confirmation, restart recovery, monday.com error handling and verification order.
+
+In a two-request simulation, separate checks and writes allowed duplicates in four of six orderings. An atomic claim allowed none. The lifecycle models checked 104 mock and 208 monday.com transitions. These simulations cover the proposed design only. Implementation, the 100-concurrent-confirmation test per provider and full regression checks remain pending.
+
+Run controlled ticket tests during Phase 07 revalidation. After 07 passes on the final candidate, Phase 08 requires an authorized monday.com test board and token for live verification. Keep Phase 09 pending until both verdicts cover the same commit.
+
+### Follow-up planning audit
+
+Seven additional offline probes passed on the pre-ticket code with `python3 -IB stages/08_ticketing/review.py`. The revised plan distinguishes selector abstention from malformed evidence, preserves nondefault balances during migration, checks session validity at claim time, handles overlapping offers after success, requires provenance during remote recovery, isolates mock configuration and checks revision agreement. The probes exposed four stale authorizations in twelve simulated schedules and two repeats in six overlapping-offer schedules before the proposed controls. Neither occurred in the revised models. The SQL probe used SQLite with translated clock expressions. PostgreSQL, browser, concurrent HTTP and live board acceptance remain Phase 08 work.
+
+### Second follow-up audit
+
+Run `python3 -IB stages/08_ticketing/retest.py` alongside the first review before implementation. All seven follow-up checks passed. The real masker altered 2,929 of 4,099 deterministic hex reference fixtures and none with the revised alphabet. A mixed VPN/MFA request passed policy applicability, so ticket eligibility needs an independent topic check. Compose config rendering with synthetic settings confirmed that the proposed explicit overlay isolates live mode. The remaining probes cover a partial index in SQLite, status expiry, dispatch reservation and per-intent recovery models. Implement these contracts and repeat the cases against the working services before acceptance.
+
+## Earlier Phase 07 verification
+
+The previous verified revision on `codex/phase-07-verification` was `e4a3436969d333bd25b8e9a8e10229fdfc0d2076307221212c4d9e3d5f5e46e2`. It predates the recognition fix.
+
+- Passed 74 Python tests, 24 browser assertions and all ten live Gemini acceptance cases. Keyless Ollama passed the required policy cases and held-out question. Switching back to Gemini reused the original index with zero new embeddings.
+- Physical voice checks passed. On Linux, launch Brave with `--enable-speech-dispatcher` for local English playback of the 12-day employee balance. Without a local voice the balance remains visible as text. See the [voice setup](RUNBOOK.md#voice-checks).
+- OpenAI, OpenRouter, Groq and Anthropic had contract-only coverage. The optional ticket feature was excluded.
+- Verification stacks, temporary browser profiles, test listeners and scratch files were removed. The private configuration and external models were preserved.
+
+## Earlier phase records
 
 Phase 03 passed the 62 Python tests, isolated PostgreSQL checks, live index recovery, and the hosted Gemini, mixed, keyless Ollama, and restored Gemini matrix. The local evidence is in `stages/03_policy-rag/output/check.md` and `stages/03_policy-rag/output/provider-matrix.vkEl1lL9/`. The disposable matrix stack was removed. The Gemini credential was configured privately in the ignored `.env` during verification. Check the intended Compose provider and running services before starting the next live checks.
 
@@ -12,7 +49,7 @@ The [Phase 05 Guardrails checks](stages/05_guardrails/CONTEXT.md#check) passed. 
 
 The [Phase 06 Voice checks](stages/06_voice/CONTEXT.md#check) passed with a physical microphone and audible playback. The physical session verified local speech for the 12-day leave balance, cited MFA playback, contact masking, pre-routing override denial, recording cancellation, and typed fallback after microphone denial. The ignored verdict is at `stages/06_voice/output/check.md`.
 
-## Latest recheck · Phases 02–06
+## Historical recheck · Phases 02–06
 
 - Built the current working tree into a fresh image. Passed all 72 Python tests, 24 controlled Chromium assertions, and a real Chromium WebM upload using a synthetic microphone and local Whisper.
 - Passed all ten live acceptance cases with local Ollama. The phone-first MFA wording passed in both typed and synthetic speech tests. The slowest reply took 208 seconds on this host.
@@ -34,9 +71,9 @@ The [Phase 06 Voice checks](stages/06_voice/CONTEXT.md#check) passed with a phys
 
 ## Start on a new machine
 
-Check out the development checkpoint on `codex/helpdesk-handoff` or its merged successor. Record `git rev-parse HEAD` and `git status --short --branch`. The older base `6515479` lacks the policy, leave and voice work. Use the [portable setup](RUNBOOK.md#portable-first-run) before running any live inference.
+Use the verified revision recorded at the top of this handoff. Record `git rev-parse HEAD` and `git status --short --branch`. Use the [portable setup](RUNBOOK.md#portable-first-run) before running any live inference.
 
-The current workspace passed Phases 02–06. Private verdicts, database data, model files, browser profiles, recordings and credentials are excluded from Git. Reproduce the prerequisite checks on a new machine before signing off a later phase. Follow the [phase map](CONTEXT.md) and [evidence rules](stages/CONTEXT.md). Use the [check template](_templates/check.md) in each ignored stage output folder. Never copy the original .env or attach raw logs.
+The earlier baseline passed Phases 02–07. Private verdicts, database data, model files, browser profiles, recordings and credentials are excluded from Git. Reproduce the prerequisite checks on a new machine before signing off a later phase. Follow the [phase map](CONTEXT.md) and [evidence rules](stages/CONTEXT.md). Use the [check template](_templates/check.md) in each ignored stage output folder. Never copy the original .env or attach raw logs.
 
 ## Historical mixed-provider debugging
 
@@ -51,10 +88,9 @@ The 18 December run of [Phase 03](stages/03_policy-rag/CONTEXT.md) case 1 return
 
 Before retrying, add temporary sanitized diagnostics around route validation in [app/graph.py](app/graph.py), readiness, embedding, ranking and selection in [app/policy.py](app/policy.py). The graph catches exceptions and returns a generic status. Report only fixed stage names, elapsed time, exception class and numeric HTTP status. Distinguish an unready index from an exception. Test simulated failures and redaction first. Keep the app container until the result is recorded. Never include exception strings, request bodies, URLs with keys, model output, employee data or raw audio. Use the [provider sequence](RUNBOOK.md#portable-provider-matrix) and stop at the first failed prerequisite.
 
-## Remaining acceptance work
+## Submission after Phase 08
 
-1. Follow [clean verification](stages/07_verification/CONTEXT.md) with observed [acceptance cases](TASKS.md) and the candidate README.
-2. Follow [Submission](stages/08_submission/CONTEXT.md) after approval.
+Follow [Phase 09 · Submission](stages/09_submission/CONTEXT.md) only when requested. Confirm the approved GitHub account, destination, visibility, Loom sharing settings and evaluator access before publishing. Use a separate clean checkout of the exact commit verified by both Phases 07 and 08.
 
 ## Historical scope
 

@@ -63,7 +63,7 @@ def audit(root, require_evidence):
         print(number, verdict.partition(":")[0])
 
     expected = first_open or "complete"
-    if len(stages) < 7 or pointer not in {"complete", *(p.name[:2] for p in stages)}:
+    if len(stages) < 8 or pointer not in {"complete", *(p.name[:2] for p in stages)}:
         errors.append("Missing required stage or invalid active phase")
     if pointer == "complete" and "**Resume " in catalog:
         errors.append("Remove the resume line after completion")

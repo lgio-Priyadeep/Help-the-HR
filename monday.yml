@@ -1,0 +1,8 @@
+services:
+  app:
+    environment:
+      TICKET_PROVIDER: monday
+      MONDAY_API_TOKEN: ${MONDAY_API_TOKEN:?Set test token}
+      MONDAY_BOARD_ID: ${MONDAY_BOARD_ID:?Set test board}
+      MONDAY_ACCOUNT_ID: ${MONDAY_ACCOUNT_ID:?Set test account}
+      MONDAY_HOST: ${MONDAY_HOST:?Set account host}

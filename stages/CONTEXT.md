@@ -13,7 +13,7 @@ Phase 01 is the design baseline. From 02 onward, sign off in numeric order. The 
 
 Phases 04–06 were partially implemented for integration testing of 02–03. The leave service exercises identity and database permissions, shared guards exercise dispatch and redaction, and voice exercises the same graph through another input. Permit scoped integration tests while an earlier gate is open. Keep their observations separate from acceptance. Repeat the required checks after prerequisites pass.
 
-Use repository-root paths for code and commands and stage-relative paths for evidence. Keep fixtures runnable as services evolve. Separate stub and spy results from live checks. Sign in again as E102 after app restarts. For 07–08 read and write evidence in the original workspace. Test the candidate and README from a clean checkout without relying on local evidence.
+Use repository-root paths for code and commands and stage-relative paths for evidence. Keep fixtures runnable as services evolve. Separate stub and spy results from live checks. Sign in again as E102 after app restarts. For 07–09 read and write evidence in the original workspace. Test the candidate and README from a clean checkout without relying on local evidence.
 
 ## Outputs
 

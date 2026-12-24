@@ -13,11 +13,18 @@ def connect(role, password_var):
 
 
 def migrate():
+    ticket = os.getenv("TICKET_DB_PASSWORD")
+    if ticket and ticket in [os.environ[k] for k in (
+            "POSTGRES_PASSWORD", "MIGRATION_PASSWORD", "APP_DB_PASSWORD", "MCP_DB_PASSWORD")]:
+        raise ValueError("Ticket credentials must be distinct")
     with connect("postgres", "POSTGRES_PASSWORD") as conn:
         conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
-        for role, key in [("migrator", "MIGRATION_PASSWORD"),
+        roles = [("migrator", "MIGRATION_PASSWORD"),
                           ("policy_reader", "APP_DB_PASSWORD"),
-                          ("leave_reader", "MCP_DB_PASSWORD")]:
+                          ("leave_reader", "MCP_DB_PASSWORD")]
+        if ticket:
+            roles.append(("ticket_writer", "TICKET_DB_PASSWORD"))
+        for role, key in roles:
             exists = conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchone()
             command = "ALTER" if exists else "CREATE"
             conn.execute(sql.SQL("{} ROLE {} LOGIN PASSWORD {}").format(
@@ -28,6 +35,8 @@ def migrate():
     with connect("migrator", "MIGRATION_PASSWORD") as conn:
         conn.execute((ROOT / "001_foundation.sql").read_text())
         conn.execute((ROOT / "002_policy.sql").read_text())
+        if ticket:
+            conn.execute((ROOT / "003_ticket.sql").read_text())
         conn.execute((ROOT / "seed.sql").read_text())
 
 

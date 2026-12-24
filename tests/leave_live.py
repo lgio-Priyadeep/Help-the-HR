@@ -127,6 +127,8 @@ def isolated(outage):
             assert "try again" in ask(client, QUESTION, "unavailable")["text"]
         finally:
             lookup.side_effect = None
+            with connect("migrator", "MIGRATION_PASSWORD") as conn:
+                conn.execute("DELETE FROM leave_balance WHERE employee_id='E102' AND leave_year=%s", (YEAR,))
             migrate()
         assert_balance(ask(client, QUESTION, "answered"), 12, timestamp())
         model.embed.assert_not_called()

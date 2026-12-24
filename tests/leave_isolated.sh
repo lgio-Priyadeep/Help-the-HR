@@ -11,7 +11,7 @@ project="leavecheck$(python3 -c 'import secrets; print(secrets.token_hex(6))')"
 MCP_SERVICE_SECRET=$(python3 -c 'import secrets; print(secrets.token_hex(32))')
 export MCP_SERVICE_SECRET
 compose() {
-    docker compose -p "$project" "$@"
+    docker compose -f docker-compose.yml -p "$project" "$@"
 }
 check() {
     compose run --rm --no-deps -e DISPOSABLE=yes -e MCP_SERVICE_SECRET migrate python -m tests.leave_live "$1"

@@ -1,10 +1,10 @@
 ---
 kind: pipeline
-active: "07"
+active: "02"
 ---
 # Helpdesk build and submission — phase map
 
-**Resume [Phase 07 · Verification](stages/07_verification/CONTEXT.md).** Use the [handoff rules](stages/CONTEXT.md) for sign-off.
+**Resume [Phase 02 · Foundation](stages/02_foundation/CONTEXT.md).** Use the [handoff rules](stages/CONTEXT.md) for sign-off.
 
 | Phase | Contract or reference | Purpose |
 | --- | --- | --- |
@@ -15,7 +15,8 @@ active: "07"
 | 05 | [Guardrails](stages/05_guardrails/CONTEXT.md) | Verify dispatch, redaction and privacy. |
 | 06 | [Voice](stages/06_voice/CONTEXT.md) | Verify microphone capture, transcript handling and playback. |
 | 07 | [Verification](stages/07_verification/CONTEXT.md) | Verify a clean candidate and its README. |
-| 08 | [Submission](stages/08_submission/CONTEXT.md) | Publish the approved revision and record submission details. |
+| 08 | [Ticketing](stages/08_ticketing/CONTEXT.md) | Implement and verify mock tickets and monday.com escalation. |
+| 09 | [Submission](stages/09_submission/CONTEXT.md) | Publish the approved revision and record submission details. |
 
 Phase 01 stays at the root because its five references serve every stage. The numbered folders govern build work. LangGraph governs runtime requests. See [ICM Architect](https://github.com/RinDig/icm-architect/blob/main/SKILL.md).
 

@@ -2,6 +2,14 @@
 
 A local HR and IT helpdesk for a synthetic employee. It answers supported policy questions with versioned citations, reads the signed-in employee’s leave balance through a private MCP service, and accepts spoken questions with local transcription.
 
+## Review a support ticket
+
+New installations use the local PostgreSQL mock. For an existing private configuration run `python3 -I _tools/init_demo.py --add-ticket-password` before rebuilding. A missing or blank ticket password disables offers. The demo uses synthetic identities and a single app worker. Keep it on loopback.
+
+Ask “Does the company reimburse a second home-office monitor?” or ask how to reset MFA. If you still need help, choose **Review ticket**. Check the exact title and destination. **Cancel** sends nothing. **Confirm creation** returns a synthetic `MOCK-` reference in the default setup. Keep the private receipt code if you may need it after closing the tab. Use **Check ticket status** after a connection failure or re-login. Never retry an uncertain submission by starting over.
+
+Run `bash tests/ticket_isolated.sh` to exercise both providers with a simulated board. Only the [explicit live overlay](RUNBOOK.md#authorized-board-run) enables real monday.com creation. See the [ticket checks](RUNBOOK.md#ticket-checks) for browser and recovery tests.
+
 ## Start the demo
 
 Use Git, Python 3.12, Docker with Linux containers and the Compose plugin. Use a browser with microphone capture and speech synthesis for voice. The app publishes only a loopback port. The database, MCP and Compose Ollama services stay on the project network.
@@ -12,6 +20,7 @@ Run from a fresh checkout. Use an external, writable model directory with enough
 unset COMPOSE_PROJECT_NAME COMPOSE_FILE COMPOSE_PROFILES COMPOSE_ENV_FILES
 unset MODEL_PROVIDER MODEL_NAME EMBEDDING_PROVIDER EMBEDDING_MODEL OLLAMA_BASE_URL
 unset GEMINI_API_KEY OPENAI_API_KEY OPENROUTER_API_KEY GROQ_API_KEY ANTHROPIC_API_KEY
+unset TICKET_DB_PASSWORD TICKET_PROVIDER MONDAY_API_TOKEN MONDAY_ACCOUNT_ID MONDAY_BOARD_ID MONDAY_HOST
 unset APP_PORT HELPDESK_MODELS POSTGRES_PASSWORD MIGRATION_PASSWORD APP_DB_PASSWORD MCP_DB_PASSWORD MCP_SERVICE_SECRET
 python3 -I _tools/init_demo.py --models "/absolute/path/to/models"
 ```
@@ -161,7 +170,7 @@ docker compose exec -T app python -m tests.acceptance_live 1 2 3 6 8 0 --pause 1
 
 The last command covers policy answers, abstention and a held-out paraphrase. For each configured optional provider use cases `1 8`. Use `--pause` to space calls for the selected provider’s quota and avoid running live suites concurrently on a shared key. Repeat voice cases using the browser and real microphone, including the visible redacted transcript, audible output, denied permissions and text fallback per the [voice checklist](stages/06_voice/CONTEXT.md#check). Run the controlled browser test in a separate tab as described in the [runbook](RUNBOOK.md#voice-checks).
 
-### Acceptance observations
+### Acceptance observations from the pre-ticket baseline
 
 The live Gemini text sweep passed all ten cases and the held-out annual leave question. The Python suite passed 77 tests and Chromium passed 24 controlled browser assertions.
 

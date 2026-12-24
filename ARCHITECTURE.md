@@ -39,7 +39,13 @@ For policy questions, the model selects verbatim supporting excerpts from a smal
 ## Trust boundaries and layout
 
 - `app/` owns the UI, session and graph. Seeded login maps to a server-verified session. Prompt text and transcripts supply question content only. Employee IDs stay in typed server fields. Raw audio stays local and is discarded after transcription. Send sanitized policy questions and approved policy chunks to the model. Keep employee rows, credentials, raw prompts and transcripts out of application logs and model context.
-- `mcp_server/` owns `get_leave_balance` over private Streamable HTTP. Authenticate the app’s service credential, validate actor and target equality, and query with a read-only account scoped to leave data. The app’s DB role reads the policy index only. The model has no direct MCP or SQL access.
+- `mcp_server/` owns `get_leave_balance` over private Streamable HTTP. Authenticate the app’s service credential, validate actor and target equality, and query with a read-only account scoped to leave data. The policy reader reads the policy index only. A separate ticket writer handles ticket data. The model has no direct MCP or SQL access.
 - `policies/` holds the canonical Markdown. `db/` owns migrations and seeds. `tests/` holds fixtures and checks. See [SCHEMA.md](SCHEMA.md).
 
 Use the [implementation phase map](CONTEXT.md) for the build sequence. LangGraph executes the runtime contracts above with typed, request-local state.
+
+## Ticket confirmation
+
+The single-worker app keeps short-lived offers under the original login. A recognized policy topic travels through the graph as internal metadata. The response body and speech contract stay unchanged. A separate button opens a template-based preview. Only a same-origin browser action can confirm it. The model, microphone and MCP service have no ticket-creation tools.
+
+Ticket operations use a dedicated bounded thread pool. Session replacement shares the transaction lock for that session. PostgreSQL serializes changes by actor, topic and destination before checking for previous success or unresolved work. The local mock and its receipt commit together. The board adapter commits the claim and a separate dispatch reservation before its only mutation. It checks the configured account and board, then verifies the resulting ID, title, board and link by reading the item. Recovery never sends another mutation. Unknown outcomes block equivalent previews. The app keeps the review and status UI separate from speech and citations.

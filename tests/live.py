@@ -1,4 +1,5 @@
 """Run inside the started app container. Uses its real API and policy connection."""
+import os
 from datetime import datetime, timezone
 
 import httpx
@@ -38,6 +39,33 @@ def check_role(conn, role, allowed):
     print(role, "verified read scope and no writes on", len(tables), "tables")
 
 
+def check_ticket_role():
+    from db.migrate import connect
+    if not os.getenv("TICKET_DB_PASSWORD"):
+        return
+    with connect("ticket_writer", "TICKET_DB_PASSWORD") as conn:
+        assert not conn.execute("SELECT has_schema_privilege('public','CREATE')").fetchone()[0]
+        for table in POLICY | {"employee", "leave_balance", "ticket_intent", "mock_ticket"}:
+            ticket = table in ("ticket_intent", "mock_ticket")
+            for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "TRIGGER", "REFERENCES"):
+                actual = conn.execute("SELECT has_table_privilege(%s,%s)", (table, privilege)).fetchone()[0]
+                assert actual == (ticket and privilege in ("SELECT", "INSERT")), (table, privilege)
+            if not ticket:
+                assert not conn.execute("SELECT has_any_column_privilege(%s,'SELECT,UPDATE,INSERT,REFERENCES')",
+                                        (table,)).fetchone()[0]
+        conn.execute("UPDATE ticket_intent SET state='expired' WHERE false")
+        for statement in ("UPDATE ticket_intent SET title='x' WHERE false",
+                          "DELETE FROM mock_ticket WHERE false", "SELECT * FROM employee LIMIT 0"):
+            try:
+                with conn.transaction():
+                    conn.execute(statement)
+            except psycopg.errors.InsufficientPrivilege:
+                continue
+            raise AssertionError("Excess ticket privileges")
+        conn.rollback()
+    print("Ticket role verified against original and ticket tables")
+
+
 def check_seeds_and_mcp_role():
     from db.migrate import connect, migrate
 
@@ -56,6 +84,7 @@ def check_seeds_and_mcp_role():
     first = snapshot()
     migrate()
     assert first == snapshot()
+    check_ticket_role()
     print("Two seed runs agree including timestamps and 12 remaining days")
     with connect("leave_reader", "MCP_DB_PASSWORD") as conn:
         check_role(conn, "leave_reader", {"leave_balance"})

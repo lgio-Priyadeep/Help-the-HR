@@ -1,19 +1,23 @@
 import os
+import asyncio
+import re
+from concurrent.futures import ThreadPoolExecutor
+from typing import Annotated, Literal
 import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 from time import monotonic
 
 import psycopg
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Body, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from langsmith import tracing_context
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import voice
+from app import voice, tickets
 from app.graph import Answer, build_graph
 from app.leave import make_lookup
 from app.providers import create_providers
@@ -27,7 +31,11 @@ SESSION_SECONDS = 1800
 async def lifespan(app):
     app.state.sessions = {}
     app.state.graph = build_graph(create_providers(), policy_connection, make_lookup())
-    yield
+    tickets.configured()
+    app.state.ticket_slots = asyncio.Semaphore(128)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        app.state.ticket_pool = pool
+        yield
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -61,7 +69,10 @@ def health():
 
 @app.get("/")
 def index():
-    return FileResponse(STATIC / "index.html")
+    return FileResponse(STATIC / "index.html", headers={
+        "Content-Security-Policy": "frame-ancestors 'none'",
+        "Cache-Control": "no-store",
+    })
 
 
 @app.get("/policies/{slug}/{version}", response_class=HTMLResponse)
@@ -77,12 +88,18 @@ def policy(slug: str, version: str):
 async def login(request: Request, response: Response):
     sessions = request.app.state.sessions
     now = monotonic()
-    for key, (_, expiry) in list(sessions.items()):
-        if expiry <= now:
-            del sessions[key]
-    sessions.pop(request.cookies.get("demo_session"), None)
+    for key, session in list(sessions.items()):
+        if session.expiry <= now and not session.lock.locked():
+            sessions.pop(key, None)
+    old = request.cookies.get("demo_session")
+    previous = sessions.get(old)
+    if previous:
+        def invalidate():
+            with previous.lock:
+                sessions.pop(old, None)
+        await run_in_threadpool(invalidate)
     token = secrets.token_urlsafe(32)
-    sessions[token] = ("E102", now + SESSION_SECONDS)
+    sessions[token] = tickets.Session("E102", monotonic() + SESSION_SECONDS)
     response.set_cookie("demo_session", token, max_age=SESSION_SECONDS,
                         httponly=True, samesite="strict")
     return {"employee_id": "E102"}
@@ -93,13 +110,17 @@ def active_session(request: Request):
     sessions = request.app.state.sessions
     session = sessions.get(token)
     if not session or session[1] <= monotonic():
-        sessions.pop(token, None)
+        if session and not session.lock.locked():
+            sessions.pop(token, None)
         raise HTTPException(401, "Please sign in.")
     return session
 
 
-async def session_actor(request: Request):
-    return active_session(request)[0]
+def finish(request, session, response, result):
+    if active_session(request) is not session:
+        raise HTTPException(401, "Please sign in.")
+    response.headers["Cache-Control"] = "no-store"
+    tickets.issue(session, result.get("ticket_topic"), response)
 
 
 def run_question(question, actor):
@@ -109,12 +130,15 @@ def run_question(question, actor):
 
 
 @app.post("/ask")
-def ask(body: Question, actor: str = Depends(session_actor)) -> Answer:
-    return run_question(body.question, actor)["answer"]
+async def ask(request: Request, response: Response, body: Question) -> Answer:
+    session = active_session(request)
+    result = await run_in_threadpool(run_question, body.question, session.actor)
+    finish(request, session, response, result)
+    return result["answer"]
 
 
 @app.post("/voice")
-async def spoken(request: Request):
+async def spoken(request: Request, response: Response):
     session = active_session(request)
     token = request.cookies.get("demo_session")
     sessions = request.app.state.sessions
@@ -145,5 +169,61 @@ async def spoken(request: Request):
     finally:
         del samples
     result = await run_in_threadpool(run_spoken_question, text)
+    finish(request, session, response, result)
     # Only a normalized, successfully masked graph input may appear on screen.
     return {**result["answer"].model_dump(), "transcript": result.get("text", "")}
+
+
+Handle = Annotated[str, Field(strict=True, pattern=r"^[a-zA-Z0-9_-]{43}$")]
+
+
+class TicketAction(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class Preview(TicketAction):
+    action: Literal["preview"]
+    offer: Handle
+    repeat: Handle | None = None
+
+
+class Change(TicketAction):
+    action: Literal["confirm", "cancel"]
+    offer: Handle
+    receipt: Handle
+
+
+class Status(TicketAction):
+    action: Literal["status"]
+    receipt: Handle
+
+
+@app.post("/tickets")
+async def ticket(request: Request, body: Annotated[Preview | Change | Status, Body(discriminator="action")]):
+    session = active_session(request)
+    host = request.headers.get("host", "")
+    if (not re.fullmatch(r"(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?", host)
+            or request.headers.get("origin") != f"{request.url.scheme}://{host}"
+            or request.headers.get("x-ticket-action") != "1"
+            or request.headers.get("content-type", "").split(";")[0] != "application/json"):
+        raise HTTPException(403, "Use the local helpdesk.")
+    token = request.cookies["demo_session"]
+
+    def check():
+        if active_session(request) is not session:
+            raise HTTPException(401, "Please sign in.")
+
+    state = request.app.state
+    if state.ticket_slots.locked() or not os.getenv("TICKET_DB_PASSWORD"):
+        raise HTTPException(503, "Ticket service unavailable. Check status before retrying.")
+    await state.ticket_slots.acquire()
+    task = asyncio.get_running_loop().run_in_executor(state.ticket_pool, tickets.action, session, token, body, check)
+    task.add_done_callback(lambda _: state.ticket_slots.release())
+    try:
+        data = await asyncio.shield(task)
+        check()
+        return JSONResponse(data, headers={"Cache-Control": "no-store"})
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(503, "Ticket service unavailable. Check status before retrying.") from None

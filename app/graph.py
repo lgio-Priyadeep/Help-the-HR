@@ -39,6 +39,7 @@ class State(TypedDict, total=False):
     text: str
     status: Status
     answer: Answer
+    ticket_topic: str
     reason: str
     excerpt: str
     sources: list[dict[str, str]]

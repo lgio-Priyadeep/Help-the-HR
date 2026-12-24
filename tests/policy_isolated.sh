@@ -15,7 +15,7 @@ mode=fixtures
 if [[ -n ${1:-} ]]; then mode=live; fi
 
 compose() {
-    docker compose -p "$project" "$@"
+    docker compose -f docker-compose.yml -p "$project" "$@"
 }
 cleanup() {
     compose --profile local-models down -v --rmi local

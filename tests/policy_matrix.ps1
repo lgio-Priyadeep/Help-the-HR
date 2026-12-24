@@ -14,11 +14,11 @@ foreach ($mode in 'mixed','local') {
             Set-Item "Env:${key}_API_KEY" ''
         }
     }
-    docker compose run --rm --no-deps indexer
-    docker compose run --rm --no-deps indexer
+    docker compose -f docker-compose.yml run --rm --no-deps indexer
+    docker compose -f docker-compose.yml run --rm --no-deps indexer
     $name = 'policyprobe' + [guid]::NewGuid().ToString('N').Substring(0,12)
     try {
-        docker compose run --name $name -d --no-deps app
+        docker compose -f docker-compose.yml run --name $name -d --no-deps app
         for ($attempt = 0; $attempt -lt 30; $attempt++) {
             if ((docker inspect --format '{{.State.Health.Status}}' $name) -eq 'healthy') { break }
             Start-Sleep -Seconds 2

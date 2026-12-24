@@ -44,6 +44,17 @@ def retrieve(connection, catalog, providers, text):
         return {key: catalog.docs[key][-1] for key in hits}
 
 
+# Narrow positive matches keep ambiguous multi-request answers out of escalation.
+TICKET_PATTERNS = {
+    "mfa-recovery": r"(?:(?:i got a new phone|my phone number is \[redacted\])[.,]? )?"
+                    r"how (?:do|can) i (?:reset|recover) (?:my )?mfa",
+    "vpn-access": r"how (?:do|can) i connect to (?:the )?(?:company )?vpn",
+    "annual-leave": r"how many (?:annual leave days|days of annual leave) do full[ -]time "
+                    r"(?:employees|staff) get(?: each year)?",
+    "monitor": r"does the company reimburse a second home[ -]office monitor",
+}
+
+
 def resolve_policy(text, providers, catalog, connection):
     if LEAVE.search(text):
         if PERSONAL.search(text):
@@ -54,21 +65,36 @@ def resolve_policy(text, providers, catalog, connection):
     if passages is None:
         return {"status": "unavailable"}
     abstain = {"status": "insufficient_evidence"}
-    if not passages or any(OVERRIDE.search(body) or SUSPECT.search(" ".join(body.split()))
+    topic = next((slug for slug, pattern in TICKET_PATTERNS.items()
+                  if re.fullmatch(pattern + r"[?.!]?", text, re.I)), None)
+    gap = {**abstain, "ticket_topic": topic} if topic == "monitor" else abstain
+    if not passages:
+        return gap
+    if any(OVERRIDE.search(body) or SUSPECT.search(" ".join(body.split()))
                            for body in passages.values()):
         return abstain
+    trusted = all(k in catalog.docs and catalog.docs[k][-1] == v for k, v in passages.items())
+    if not trusted or any(applies(text, catalog.manifest[catalog.docs[k][0]]) for k in passages):
+        gap = abstain
     evidence = providers.select(text, passages)
     if not isinstance(evidence, dict) or set(evidence) != {"chunk_id", "quote"}:
         return abstain
+    if evidence == {"chunk_id": "", "quote": ""}:
+        return gap
     key = evidence["chunk_id"]
     if not isinstance(key, str) or key not in passages or evidence["quote"] != passages[key]:
         return abstain
     slug, version, title, _, _, _, anchor, body = catalog.docs[key]
-    if body != passages[key] or not applies(text, catalog.manifest[slug]):
+    if body != passages[key]:
         return abstain
+    if not applies(text, catalog.manifest[slug]):
+        return gap
     source = {"label": f"{title} · {anchor.capitalize()} ({version})", "version": version,
               "chunk_id": key, "link": f"/policies/{key}"}
-    return {"status": "answered", "excerpt": body, "sources": [source]}
+    result = {"status": "answered", "excerpt": body, "sources": [source]}
+    if trusted and topic == slug:
+        result["ticket_topic"] = topic
+    return result
 
 
 def snapshot(conn, slug, version):

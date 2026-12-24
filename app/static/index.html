@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Employee helpdesk</title>
-  <link rel="stylesheet" href="/static/style.css?v=voice1">
-  <script src="/static/app.js?v=voice2" defer></script>
+  <link rel="stylesheet" href="/static/style.css?v=tickets1">
+  <script src="/static/app.js?v=tickets1" defer></script>
 </head>
 <body>
   <header>
@@ -32,6 +32,13 @@
       </form>
       <div id="transcript"></div>
       <div role="status" aria-live="polite"></div>
+      <div id="ticket" aria-live="polite"></div>
+      <details id="recovery" hidden><summary>Check ticket status</summary>
+        <label for="receipt">Private receipt code</label>
+        <input id="receipt" autocomplete="off" maxlength="43">
+        <button id="lookup" type="button">Check status</button>
+        <div id="saved"></div><div id="history" aria-live="polite"></div>
+      </details>
     </section>
     <p class="note">Demo accounts use fictional data. Check the cited policy for details.</p>
   </main>

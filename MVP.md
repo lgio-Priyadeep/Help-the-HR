@@ -11,12 +11,12 @@
 
 ## Excluded
 
-Production SSO and HRIS integration, real employee data, payroll, leave changes, document ingestion through the UI, multi-turn chat memory, and external ticketing integrations.
+Production SSO and HRIS integration, real employee data, payroll, leave changes, document ingestion through the UI, multi-turn chat memory, and ticketing integrations beyond monday.com.
 
 ## Bonus
 
-A mock ticket action accepts a redacted summary, requires explicit confirmation in the UI, and returns a synthetic reference. Attempt it after the required flows pass.
+[Phase 08](stages/08_ticketing/CONTEXT.md) covers both ticket options. Employees review a redacted summary and confirm the destination before creation. Mock mode returns a synthetic reference by default. An explicitly configured monday.com integration creates a real board item and returns its link.
 
 ## Submission
 
-Submit the GitHub repository URL, a Loom under five minutes with one complete spoken question and audible answer, and a short paragraph on the hardest part based on the implementation. Use the [submission phase](stages/08_submission/CONTEXT.md).
+Submit the GitHub repository URL, a Loom under five minutes with one complete spoken question and audible answer, and a short paragraph on the hardest part based on the implementation. Use the [submission phase](stages/09_submission/CONTEXT.md).

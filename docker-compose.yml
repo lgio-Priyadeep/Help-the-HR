@@ -34,6 +34,7 @@ services:
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       MIGRATION_PASSWORD: ${MIGRATION_PASSWORD:?Set MIGRATION_PASSWORD}
+      TICKET_DB_PASSWORD: ${TICKET_DB_PASSWORD:-}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}
       MCP_DB_PASSWORD: ${MCP_DB_PASSWORD:?Set MCP_DB_PASSWORD}
 
@@ -85,8 +86,10 @@ services:
     ports:
       - "127.0.0.1:${APP_PORT:-8012}:8000"
     environment:
+      TICKET_DB_PASSWORD: ${TICKET_DB_PASSWORD:-}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}
       MCP_SERVICE_SECRET: ${MCP_SERVICE_SECRET:?Set MCP_SERVICE_SECRET}
+      TICKET_PROVIDER: mock
       <<: *models
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
