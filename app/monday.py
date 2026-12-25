@@ -11,7 +11,7 @@ CREATE = """mutation Create($board:ID!,$title:String!){
   create_item(board_id:$board,item_name:$title){id}}"""
 CHECK = """query Board($board:ID!){me{account{id slug}} boards(ids:[$board]){id}}"""
 READ = """query Item($item:ID!){items(ids:[$item]){id name url board{id}}}"""
-FIRST = """query First($board:ID!){boards(ids:[$board]){
+FIRST = """query First($board:ID!){boards(ids:[$board]){id
   items_page(limit:100){cursor items{id name}}}}"""
 NEXT = """query Next($cursor:String!){next_items_page(cursor:$cursor,limit:100){cursor items{id name}}}"""
 
@@ -78,20 +78,29 @@ class Board:
         return url
 
     def scan(self, title):
-        page = self.query(FIRST, {"board": self.board})["boards"][0]["items_page"]
+        boards = self.query(FIRST, {"board": self.board}).get("boards")
+        if (not isinstance(boards, list) or len(boards) != 1 or not isinstance(boards[0], dict)
+                or boards[0].get("id") != self.board):
+            raise ValueError("Unverified board scan")
+        page = boards[0].get("items_page")
         ref = title.split("[Ref ")[-1].rstrip("]")
         seen, matches = set(), []
         for _ in range(20):
+            if not isinstance(page, dict) or not isinstance(page.get("items"), list) or "cursor" not in page:
+                raise ValueError("Incomplete board page")
             for item in page["items"]:
+                if (not isinstance(item, dict) or not valid_id(item.get("id"))
+                        or not isinstance(item.get("name"), str)):
+                    raise ValueError("Malformed board item")
                 if ref in item["name"]:
                     matches.append(item)
             cursor = page["cursor"]
             if cursor is None:
                 return matches
-            if not cursor or cursor in seen:
+            if not isinstance(cursor, str) or not cursor.strip() or cursor in seen:
                 break
             seen.add(cursor)
-            page = self.query(NEXT, {"cursor": cursor})["next_items_page"]
+            page = self.query(NEXT, {"cursor": cursor}).get("next_items_page")
         raise ValueError("Incomplete board scan")
 
 

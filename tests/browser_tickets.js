@@ -26,8 +26,25 @@
   await wait(() => ticket.textContent.includes("cancelled"));
   await askTicket();
   const id = ticket.querySelector("code").textContent;
+  // Delay a genuinely pending status response until after the confirmation succeeds.
+  const original = window.fetch;
+  let release;
+  window.fetch = async (path, options) => {
+    const response = await original(path, options);
+    if (path === "/tickets" && JSON.parse(options.body).action === "status") {
+      if ((await response.clone().json()).state !== "pending") throw Error("Expected pending");
+      await new Promise(resolve => { release = resolve; });
+    }
+    return response;
+  };
+  const late = lookup(id);
+  await wait(() => release);
+  window.fetch = original;
   await click("Confirm creation");
   await wait(() => ticket.textContent.includes("MOCK-"));
+  release();
+  await late;
+  if (historyPanel.textContent.includes("Waiting for confirmation")) throw Error("Stale pending status after success");
   await send("/login", {});
   if (ticket.textContent || !savedHandles().includes(id)) throw Error("Reset");
   await lookup(id);

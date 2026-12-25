@@ -17,6 +17,7 @@ function clearResult() {
   latest++;
   ticket.replaceChildren();
   historyPanel.replaceChildren();
+  historyReceipt = undefined;
   receiptInput.value = "";
   recovery.open = false;
   lookupVersion++;
@@ -177,6 +178,14 @@ const historyPanel = document.querySelector("#history");
 const saved = document.querySelector("#saved");
 const prefix = "helpdesk.receipt.";
 let lookupVersion = 0;
+let historyReceipt;
+
+function invalidateLookup(receipt) {
+  if (historyReceipt !== receipt) return;
+  lookupVersion++;
+  historyReceipt = undefined;
+  historyPanel.replaceChildren();
+}
 
 function button(panel, text, action, secondary = false) {
   const control = document.createElement("button");
@@ -239,6 +248,7 @@ function showOutcome(panel, data) {
 
 async function lookup(receipt) {
   const version = ++lookupVersion;
+  historyReceipt = receipt;
   historyPanel.textContent = "Checking…";
   try {
     const data = await ticketPost({action: "status", receipt});
@@ -269,10 +279,13 @@ async function review(offer, request, repeat) {
     code.textContent = receipt;
     ticket.append(title, "Private receipt code for recovery", code);
     const change = async action => {
+      invalidateLookup(receipt);
       ticket.textContent = "Checking ticket…";
       try {
         const result = await ticketPost({action, offer, receipt});
-        if (request === latest) showOutcome(ticket, result);
+        if (request !== latest) return;
+        invalidateLookup(receipt);
+        showOutcome(ticket, result);
       } catch {
         if (request !== latest) return;
         ticket.textContent = "Outcome unavailable. Check ticket status before trying again.";

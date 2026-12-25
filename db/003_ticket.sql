@@ -26,3 +26,22 @@ CREATE TABLE IF NOT EXISTS mock_ticket (
 REVOKE ALL ON ticket_intent, mock_ticket FROM PUBLIC, policy_reader, leave_reader;
 GRANT SELECT, INSERT, UPDATE(state,changed,dispatch_started,item,link) ON ticket_intent TO ticket_writer;
 GRANT SELECT, INSERT ON mock_ticket TO ticket_writer;
+
+-- A tenant may change its hostname without changing its board or account.
+-- Keep the exact reviewed destination, including the hostname, for confirmation.
+ALTER TABLE ticket_intent ADD COLUMN IF NOT EXISTS destination_key text
+    GENERATED ALWAYS AS (CASE WHEN destination LIKE '%.monday.com/boards/%'
+        THEN split_part(destination, '/', 3) ELSE destination END) STORED;
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ticket_intent WHERE state IN ('pending','sending','unknown')
+        GROUP BY actor,topic,destination_key HAVING count(*) > 1
+    ) THEN
+        CREATE UNIQUE INDEX IF NOT EXISTS ticket_active_destination
+            ON ticket_intent(actor,topic,destination_key) WHERE state IN ('pending','sending','unknown');
+    ELSE
+        -- Never discard previously unresolved work to make a migration succeed.
+        RAISE WARNING 'Review overlapping active ticket destinations and rerun migration';
+    END IF;
+END $$;

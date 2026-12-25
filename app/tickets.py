@@ -8,6 +8,7 @@ from threading import Lock
 from time import monotonic
 from uuid import uuid4
 
+import httpx
 import psycopg
 from fastapi import HTTPException
 from psycopg.rows import dict_row
@@ -74,6 +75,11 @@ def connect():
                            options="-c lock_timeout=2000 -c statement_timeout=4000", row_factory=dict_row)
 
 
+def destination_key(destination):
+    # Mirrors db/003_ticket.sql. A host rename must not release a board claim.
+    return destination if destination == MOCK else destination.split("/", 2)[2]
+
+
 @contextmanager
 def locked(key):
     with connect() as db:
@@ -93,13 +99,20 @@ def title(topic):
     return text
 
 
+def mock_reference(reviewed_title):
+    # The correlation reference is already public and unique across reviewed titles.
+    return "MOCK-" + reviewed_title.rsplit("[Ref ", 1)[1].rstrip("]")
+
+
 def result(row, board, preview=False):
     out = {"state": row["state"], "receipt": row["receipt"]}
     if preview and row["state"] == "pending":
         out.update(title=row["title"], destination=row["destination"])
     if row["state"] == "success":
-        out["item"] = row["item"]
-        if board and row["destination"] == board.destination and row["link"] == board.link(row["item"]):
+        # Older receipts embedded the private operation UUID. Keep their rows intact.
+        out["item"] = mock_reference(row["title"]) if row["destination"] == MOCK else row["item"]
+        if (board and row["destination_key"] == destination_key(board.destination)
+                and row["link"] == board.link(row["item"])):
             out["link"] = row["link"]
     return out
 
@@ -115,19 +128,25 @@ def status(actor, receipt):
 
 
 def preview(db, key, offer, handle, owner, repeat, remaining):
-    require(not db.execute("""SELECT 1 FROM ticket_intent WHERE (actor,topic,destination)=(%s,%s,%s)
+    require(not db.execute("""SELECT 1 FROM ticket_intent WHERE (actor,topic,destination_key)=(%s,%s,%s)
         AND state IN ('pending','unknown','sending')""", key).fetchone())
     latest = db.execute("""SELECT coalesce(max(generation),0) AS n FROM ticket_intent
-        WHERE (actor,topic,destination)=(%s,%s,%s) AND state='success'""", key).fetchone()["n"]
+        WHERE (actor,topic,destination_key)=(%s,%s,%s) AND state='success'""", key).fetchone()["n"]
     if latest and (not repeat or offer.repeat != (latest, repeat)):
         offer.repeat = (latest, opaque())
         return {"state": "prior", "repeat": offer.repeat[1]}
-    lifetime = min(300, remaining())
-    require(lifetime > 0)
-    return db.execute("""INSERT INTO ticket_intent
-        (actor,topic,destination,offer,operation,owner_session,title,receipt,generation,state,expires)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'pending',clock_timestamp()+%s*interval '1 second')
-        RETURNING *""", (*key, handle, uuid4(), owner, title(offer.topic), opaque(), latest+1, lifetime)).fetchone()
+    for _ in range(3):
+        reviewed = title(offer.topic)
+        lifetime = min(300, remaining())
+        require(lifetime > 0)
+        row = db.execute("""INSERT INTO ticket_intent
+            (actor,topic,destination,offer,operation,owner_session,title,receipt,generation,state,expires)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'pending',clock_timestamp()+%s*interval '1 second')
+            ON CONFLICT (title) DO NOTHING RETURNING *""",
+            (key[0], key[1], offer.destination, handle, uuid4(), owner, reviewed, opaque(), latest+1, lifetime)).fetchone()
+        if row:
+            return row
+    raise HTTPException(503, "Could not reserve a ticket reference. Retry preview.")
 
 
 def action(session, token, body, check_session):
@@ -138,17 +157,21 @@ def action(session, token, body, check_session):
             return status(session.actor, body.receipt)
         offer = session.offers.get(body.offer)
         require(offer and offer.destination == (board.destination if board else MOCK))
-        key = (session.actor, offer.topic, offer.destination)
+        key = (session.actor, offer.topic, destination_key(offer.destination))
         handle, owner = digest(body.offer), digest(token)
         with locked(key) as db:
+            # Lock before evaluating the wall clock, including on a preview replay.
+            db.execute("""SELECT offer FROM ticket_intent WHERE (actor,topic,destination_key)=(%s,%s,%s)
+                AND state='pending' FOR UPDATE""", key)
             db.execute("""UPDATE ticket_intent SET state='expired',changed=clock_timestamp()
-                WHERE (actor,topic,destination)=(%s,%s,%s) AND state='pending'
+                WHERE (actor,topic,destination_key)=(%s,%s,%s) AND state='pending'
                 AND expires<=clock_timestamp()""", key)
             row = db.execute("SELECT * FROM ticket_intent WHERE offer=%s FOR UPDATE", (handle,)).fetchone()
             check_session()
             require(offer.expires > monotonic())
             if row:
-                require(row["owner_session"] == owner and key == row_key(row))
+                require(row["owner_session"] == owner and key == row_key(row)
+                        and row["destination"] == offer.destination)
             if body.action == "preview":
                 if not row:
                     row = preview(db, key, offer, handle, owner, body.repeat,
@@ -160,7 +183,7 @@ def action(session, token, body, check_session):
             if row["state"] != "pending":
                 return result(row, board)
             state = "cancelled" if body.action == "cancel" else ("sending" if board else "success")
-            item = "MOCK-" + str(row["operation"]) if state == "success" else None
+            item = mock_reference(row["title"]) if state == "success" else None
             check_session()
             row = db.execute("""UPDATE ticket_intent SET state=%s,item=%s,changed=clock_timestamp()
                 WHERE offer=%s AND state='pending' AND expires>clock_timestamp() RETURNING *""",
@@ -175,7 +198,7 @@ def action(session, token, body, check_session):
 
 
 def row_key(row):
-    return row["actor"], row["topic"], row["destination"]
+    return row["actor"], row["topic"], row["destination_key"]
 
 
 def transition(row, state, *, reserve=False, item=None, link=None):
@@ -207,9 +230,9 @@ def dispatch(row, board):
 def reconcile(board):
     """Operator-only. Never mutate the board or retry a dispatch."""
     with connect() as db:
-        rows = db.execute("""SELECT * FROM ticket_intent WHERE destination=%s AND
+        rows = db.execute("""SELECT * FROM ticket_intent WHERE destination_key=%s AND
             (state='unknown' OR (state='sending' AND changed < clock_timestamp()-interval '2 minutes'))""",
-            (board.destination,)).fetchall()
+            (destination_key(board.destination),)).fetchall()
     for row in rows:
         if not row["dispatch_started"]:
             transition(row, "rejected")
@@ -218,11 +241,16 @@ def reconcile(board):
         if row["state"] == "sending":
             row = transition(row, "unknown")
         board.check()
-        matches = board.scan(row["title"])
-        if not row["item"] or matches != [{"id": row["item"], "name": row["title"]}]:
+        try:
+            matches = board.scan(row["title"])
+            if not row["item"] or matches != [{"id": row["item"], "name": row["title"]}]:
+                yield "operator review required"
+                continue
+            link = board.verify(row["item"], row["title"])
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            # A malformed item must not prevent independent receipts from recovering.
             yield "operator review required"
             continue
-        link = board.verify(row["item"], row["title"])
         transition(row, "success", link=link)
         yield "verified"
 

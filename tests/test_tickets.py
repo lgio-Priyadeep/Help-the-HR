@@ -74,21 +74,21 @@ class Stub:
         payload = json.loads(request.content)
         query, args = payload["query"], payload["variables"]
         if query == monday.CHECK:
-            data = {"me": {"account": {"slug": "fixture", "id": "42"}}, "boards": [{"id": "5"}]}
+            data = {"me": {"account": {"slug": self.board.host.split(".")[0], "id": self.board.account}}, "boards": [{"id": self.board.board}]}
         elif query == monday.CREATE:
             self.calls.append(request.headers["Idempotency-Key"])
             item = str(len(self.calls))
-            assert args["board"] == "5" and "555" not in args["title"]
+            assert args["board"] == self.board.board and "555" not in args["title"]
             self.items[item] = args["title"]
             if self.lose:
                 raise httpx.ReadTimeout("fixture")
             data = {"create_item": {"id": item}}
         elif query == monday.READ:
             item = args["item"]
-            data = {"items": [{"id": item, "board": {"id": "5"}, "name": self.items[item],
+            data = {"items": [{"id": item, "board": {"id": self.board.board}, "name": self.items[item],
                                "url": self.board.link(item)}]}
         elif query == monday.FIRST:
-            data = {"boards": [{"items_page": {"cursor": None, "items": [
+            data = {"boards": [{"id": self.board.board, "items_page": {"cursor": None, "items": [
                 {"id": i, "name": t} for i, t in self.items.items()]}}]}
         else:
             raise AssertionError
@@ -118,3 +118,22 @@ class BoardTests(unittest.TestCase):
             monday.configured()
         with self.assertRaises(ValueError):
             monday.Board("1", "2", "fixture.monday.com.bad", "fixture")
+
+    def test_incomplete_scan(self):
+        board = Stub().board
+        title = tickets.title("monitor")
+        item = {"id": "1", "name": title}
+        first = {"id": "5", "items_page": {"cursor": "next", "items": [item]}}
+        for malformed in ({}, "", [{"id": None, "name": "other"}], [{"id": "3", "name": []}]):
+            with self.subTest(items=malformed), patch.object(monday.Board, "query", side_effect=[
+                    {"boards": [first]}, {"next_items_page": {"cursor": None, "items": malformed}}]):
+                with self.assertRaises(ValueError):
+                    board.scan(title)
+        for boards in ([{**first, "id": "6"}], [first, first]):
+            with patch.object(monday.Board, "query", side_effect=[
+                    {"boards": boards}, {"next_items_page": {"cursor": None, "items": []}}]):
+                with self.assertRaises(ValueError):
+                    board.scan(title)
+        with patch.object(monday.Board, "query", side_effect=[
+                {"boards": [first]}, {"next_items_page": {"cursor": None, "items": []}}]):
+            self.assertEqual(board.scan(title), [item])

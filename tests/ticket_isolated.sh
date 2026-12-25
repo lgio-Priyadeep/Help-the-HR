@@ -27,3 +27,4 @@ fixture app python -m tests.ticket_live
 compose stop db
 compose up -d --wait db
 fixture migrate python -m tests.ticket_upgrade restart
+fixture migrate python -m tests.ticket_regression
