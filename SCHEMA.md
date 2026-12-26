@@ -9,7 +9,7 @@
 | `policy_embedding` | `chunk_id`, `profile_id`, `embedding` | One vector per chunk and profile. Enforce `vector(768)` and validate query vectors against the same profile. Publish a document version for a profile after all its vectors are written. |
 | `employee` | `employee_id` | Primary key. Seed E102 and E103 as fictional employees to exercise authorization. |
 | `leave_balance` | `employee_id`, `leave_year`, `allocated_days`, `used_days`, `updated_at` | One annual balance per employee and year. Use numeric days with `0 ≤ used ≤ allocated`. Derive remaining days as allocated minus used. |
-| `demo_session` | opaque session ID, `employee_id`, `expires_at` | App-owned, short-lived session. The server binds the employee ID at demo login and transports the opaque ID in an HttpOnly cookie. |
+| `demo_session_<port>` (or `demo_session` when no port is specified) | opaque session ID, `employee_id`, `expires_at` | App-owned, short-lived session. The server binds the employee ID at demo login and transports the opaque ID in an HttpOnly cookie. |
 
 - **MCP request** carries the server-derived actor ID, validated target ID and server-selected current leave year. **MCP result** carries status and, on success, remaining days, year and update timestamp. Unauthorized requests return no record data or existence signal.
 - **Answer** carries a typed status (`answered`, `clarify`, `blocked`, `out_of_scope`, `insufficient_evidence`, or `unavailable`), sanitized text and source metadata. Policy sources carry the document version, chunk ID and resolvable section link. Leave sources carry the label “Employee leave records” and the update timestamp. Speech uses the sanitized answer text.

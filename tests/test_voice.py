@@ -276,6 +276,15 @@ class VoiceChecks(MatrixFixture, unittest.TestCase):
         self.provider.route.assert_not_called()
         self.lookup.assert_not_called()
 
+    def test_fast_speech_retry_checks_all_digits(self):
+        first = "HOW MANY LEAVE THEY'VE DONE THE 103 AND LEFT"
+        for subject, status in (("E103", "blocked"), ("E102", "clarify")):
+            result, _ = self.whisper_output(first, f"How many leave days does {subject} have left?")
+            self.assertEqual(result["status"], status)
+            self.assertFalse(result["transcript"])
+        self.lookup.assert_not_called()
+        self.provider.route.assert_not_called()
+
     def test_balance_retry_requires_leave_evidence(self):
         first = "How many league games done E1 0 2 have left?"
         result, _ = self.whisper_output(first, first)

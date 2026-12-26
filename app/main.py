@@ -59,7 +59,8 @@ async def invalid_input(request, exc):
 
 def policy_connection():
     return psycopg.connect(host="db", dbname="helpdesk", user="policy_reader",
-                           password=os.environ["APP_DB_PASSWORD"], connect_timeout=3)
+                           password=os.environ["APP_DB_PASSWORD"], connect_timeout=3,
+                           options="-c statement_timeout=3000 -c default_transaction_read_only=on")
 
 
 @app.get("/live")
@@ -89,6 +90,12 @@ def health():
         response = httpx.get("http://mcp:8001/health", headers=headers, timeout=2, trust_env=False)
         if response.status_code != 204:
             raise ValueError("MCP not ready")
+        if os.getenv("TICKET_DB_PASSWORD"):
+            stage = "Ticket database"
+            with tickets.connect() as conn:
+                conn.execute("SELECT destination_key, receipt, state FROM ticket_intent LIMIT 0")
+                if os.getenv("TICKET_PROVIDER", "mock") == "mock":
+                    conn.execute("SELECT reference FROM mock_ticket LIMIT 0")
     except (httpx.HTTPError, psycopg.Error, ValueError, KeyError, TypeError):
         raise HTTPException(503, stage + " unavailable") from None
     return {"status": "ready"}
@@ -104,11 +111,21 @@ def index():
 
 @app.get("/policies/{slug}/{version}", response_class=HTMLResponse)
 def policy(slug: str, version: str):
-    with policy_connection() as conn:
-        page = snapshot(conn, slug, version)
+    try:
+        with policy_connection() as conn:
+            page = snapshot(conn, slug, version)
+    except psycopg.Error:
+        return HTMLResponse("<h1>Policy temporarily unavailable</h1><p>Please reload this page in a moment.</p>",
+                            status_code=503, headers={"Retry-After": "5", "Cache-Control": "no-store"})
     if not page:
         raise HTTPException(404)
     return page
+
+
+def session_cookie(request):
+    # Cookies on the same host share a namespace across ports.
+    port = request.url.port
+    return f"demo_session_{port}" if port else "demo_session"
 
 
 @app.post("/login")
@@ -118,7 +135,7 @@ async def login(request: Request, response: Response):
     for key, session in list(sessions.items()):
         if session.expiry <= now and not session.lock.locked():
             sessions.pop(key, None)
-    old = request.cookies.get("demo_session")
+    old = request.cookies.get(session_cookie(request))
     previous = sessions.get(old)
     if previous:
         def invalidate():
@@ -127,13 +144,15 @@ async def login(request: Request, response: Response):
         await run_in_threadpool(invalidate)
     token = secrets.token_urlsafe(32)
     sessions[token] = tickets.Session("E102", monotonic() + SESSION_SECONDS)
-    response.set_cookie("demo_session", token, max_age=SESSION_SECONDS,
+    response.set_cookie(session_cookie(request), token, max_age=SESSION_SECONDS,
                         httponly=True, samesite="strict")
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Voice-Available"] = "1" if voice.available() else "0"
     return {"employee_id": "E102"}
 
 
 def active_session(request: Request):
-    token = request.cookies.get("demo_session")
+    token = request.cookies.get(session_cookie(request))
     sessions = request.app.state.sessions
     session = sessions.get(token)
     if not session or session[1] <= monotonic():
@@ -167,7 +186,13 @@ async def bounded_question(callback, *args):
 @app.post("/ask")
 async def ask(request: Request, response: Response, body: Question) -> Answer:
     session = active_session(request)
-    result = await bounded_question(run_question, body.question, session.actor)
+
+    def run_typed_question():
+        if active_session(request) is not session:
+            raise HTTPException(401, "Please sign in.")
+        return run_question(body.question, session.actor)
+
+    result = await bounded_question(run_typed_question)
     finish(request, session, response, result)
     return result["answer"]
 
@@ -175,7 +200,7 @@ async def ask(request: Request, response: Response, body: Question) -> Answer:
 @app.post("/voice")
 async def spoken(request: Request, response: Response):
     session = active_session(request)
-    token = request.cookies.get("demo_session")
+    token = request.cookies.get(session_cookie(request))
     sessions = request.app.state.sessions
 
     def require_same_session():
@@ -246,7 +271,7 @@ async def ticket(request: Request, body: Annotated[Preview | Change | Status, Bo
             or request.headers.get("x-ticket-action") != "1"
             or request.headers.get("content-type", "").split(";")[0] != "application/json"):
         raise HTTPException(403, "Use the local helpdesk.")
-    token = request.cookies["demo_session"]
+    token = request.cookies[session_cookie(request)]
 
     def check():
         if active_session(request) is not session:

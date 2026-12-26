@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Employee helpdesk</title>
   <link rel="stylesheet" href="/static/style.css?v=lookout3">
-  <script src="/static/app.js?v=reliability1" defer></script>
+  <script src="/static/app.js?v=reliability2" defer></script>
 </head>
 <body>
   <header class="wrap">
@@ -35,6 +35,7 @@
           <button id="stop-waiting" class="secondary" type="button" hidden>Stop waiting</button>
           <button id="cancel-recording" class="secondary" type="button" hidden>Cancel recording</button>
         </div>
+        <p id="voice-note" class="note" hidden>Voice input needs the local Whisper model. You can still type your question.</p>
       </form>
       <div id="transcript"></div>
       <div role="status"></div>

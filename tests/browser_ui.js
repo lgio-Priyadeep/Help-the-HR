@@ -41,7 +41,23 @@
     synth.getVoices = () => voices;
     synth.speak = msg => spoken.push(msg);
     synth.cancel = () => { cancels++; };
-    setAccount("E102");
+    for (const available of [false, true]) {
+      window.fetch = async () => new Response(JSON.stringify({employee_id: "E102"}), {
+        headers: {"X-Voice-Available": available ? "1" : "0"}
+      });
+      await send("/login", {});
+      assert(mic.hidden === !available && voiceNote.hidden === available && !ask.disabled,
+             "recording availability follows the installed model");
+    }
+    let attempts = 0;
+    window.fetch = (_, options) => new Promise((_, reject) => {
+      attempts++;
+      options.signal.addEventListener("abort", () => reject(new DOMException("timeout", "AbortError")));
+    });
+    let timedOut = false;
+    try { await ticketPost({action: "confirm"}, 25); }
+    catch (error) { timedOut = error.name === "AbortError"; }
+    assert(timedOut && attempts === 1, "a stalled ticket request aborts without automatic replay");
     window.fetch = async () => reply(answer);
     await send("/voice", payload);
     assert(output.querySelector("time")?.dateTime === answer.sources[0].updated_at &&

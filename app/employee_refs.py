@@ -12,19 +12,19 @@ ID_CONTEXT = re.compile(r"\b(?:employees?|leaves?|pto|vacation|balances?)\b", re
 UNCLEAR_ID = re.compile(
     rf"\b[a-df-z](?:[ -]?\d{{3}}|\d[ -]\d[ -]\d|(?:[ -](?:\d|{WORD})){{3}})\b", re.I)
 DIGIT_WORD = re.compile(WORD, re.I)
-TOPIC = re.compile(r"\b(?:leave|pto|balances?)\b", re.I)
+TOPIC = re.compile(r"\b(?:leave|pto|vacation|balances?)\b", re.I)
 UNCERTAIN = re.compile(
     r"\b(?:his|her|their|my (?:manager|colleague|team|coworker)['’]s) "
-    r"(?:(?:remaining|annual|available|paid) )*(?:leave|pto|balances?)\b"
-    r"|\b(?:our|your) (?:(?:remaining|annual|available|paid|leave|pto) )*balances?\b"
+    r"(?:(?:remaining|annual|available|paid) )*(?:leave|pto|vacation|balances?)\b"
+    r"|\b(?:our|your) (?:(?:remaining|annual|available|paid|leave|pto|vacation) )*balances?\b"
     r"|\b(?:for|and|or) (?:him|her|them|us|(?:my|his|her|their|the) "
     r"(?:manager|colleague|team|coworker|other employee))\b"
     r"|\bemployee\s+(?:id\s+)?\d+\b", re.I)
 SELF = re.compile(
-    r"\bmy (?:(?:own|remaining|available|current|annual|paid|personal) )*(?:leave|balances?|pto)\b"
-    r"|\b(?:leave|pto|balances?)(?: days)?(?: is| are)?(?: left| remaining| available)? "
+    r"\bmy (?:(?:own|remaining|available|current|annual|paid|personal) )*(?:leave|balances?|pto|vacation)\b"
+    r"|\b(?:leave|pto|vacation|balances?)(?: days)?(?: is| are)?(?: left| remaining| available)? "
     r"for (?:me|myself)\b"
-    r"|\b(?:leave|pto|balances?)(?: days)? (?:do i have|have i got|can i use)\b"
+    r"|\b(?:leave|pto|vacation|balances?)(?: days)? (?:do i have|have i got|can i use)\b"
     r"|\b(?:compare|and|or|with|versus|for) mine\b", re.I)
 # Match a coordinated subject, not the recipient in "show me the balance for ...".
 CONJUNCTION = r"(?:and(?: also)?|or|as well as|along with|together with|versus|vs\.?|&|,)"

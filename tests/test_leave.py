@@ -36,7 +36,9 @@ class LeaveTests(unittest.TestCase):
         return answer
 
     def test_balance(self):
-        for text in (QUESTION, "my leave", f"my leave for {YEAR}", "my leave balance", "How much leave do I have left?",
+        for text in (QUESTION, "How much vacation do I have left?", "My remaining vacation days",
+                     "How much leave have I got left?", "How many days do I have left on my annual leave?",
+                     "What is my annual leave balance as of today?", "my leave", f"my leave for {YEAR}", "my leave balance", "How much leave do I have left?",
                      f"my annual leave balance for E 102 in {YEAR}", f"my leave balance for the year {YEAR}",
                      "my leave balance this year",
                      QUESTION.replace("102", " one zero two")):
@@ -62,7 +64,7 @@ class LeaveTests(unittest.TestCase):
             self.providers.route.assert_not_called()
 
     def test_ambiguous_misrouted_and_out_of_period(self):
-        for text in ("How many leave days are left?", "Cancel my leave", "How do I reset MFA?",
+        for text in ("How many leave days are left?", "Cancel my leave", "My vacation balance next month", "My manager’s vacation balance", "How do I reset MFA?",
                      "How many annual leave days do full-time employees get?",
                      "What is my leave entitlement?", "My leave balance this year and last year",
                      "My leave balance next month", "My leave balance for sick leave",

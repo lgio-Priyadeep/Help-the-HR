@@ -17,7 +17,8 @@ SCOPE = re.compile(r"\b(?:hr|it support|benefits?|reimburs\w*|expense\w*|monitor
 
 def applies(text, spec):
     # Fail closed on additional conditions the selected section doesn't cover.
-    text = re.sub(r"(?:my )?(?:phone number is )?\[redacted\]", "", text.lower())
+    text = re.sub(r"(?:my )?(?:(?:phone number|email(?: address)?) is )?\[redacted\]", "", text.lower())
+    text = re.sub(r"\bif (?:i am |i['’]m )?locked out\b", "locked out", text)
     for field in ("topic", "action", "condition"):
         if field in spec:
             text, count = re.subn(r"\b(?:" + spec[field] + r")\b", " ", text)

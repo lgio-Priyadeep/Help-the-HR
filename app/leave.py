@@ -75,7 +75,7 @@ PERIOD = re.compile(
 # Only admit recognized balance vocabulary after resolving the time period.
 WORDS = set(("a the please can could would you tell show check get me i my own for myself and "
              "what s is are how much many do does have has left remaining available unused days "
-             "annual leave pto employee balance balances in of this current now still personal").split())
+             "annual leave pto vacation employee balance balances in of this current now still personal").split())
 
 
 def resolve_leave(state, lookup):
@@ -92,13 +92,16 @@ def resolve_leave(state, lookup):
     if len(years) > 1:
         return clarify
     text = PERIOD.sub("", text).strip()
+    text = re.sub(r"\bhave i got\b", "do i have", text)
+    text = re.sub(r"\bas of today\b", "now", text)
+    text = re.sub(r"\b(?:left|remaining) on my\b", "left for my", text)
     text = re.sub(r"^(?:my (?:phone|telephone) number is )?\[redacted\][., ]+", "", text)
     if re.search(r"\b(?:and|or)\s*$", text.strip(" ?.!")):
         return clarify
     if set(re.findall(r"\w+", text)) - WORDS:
         return clarify
     if not (re.search(r"\b(?:balances?|left|remaining|unused|available)\b", text)
-            or re.fullmatch(r"(?:show |check )?my (?:annual )?(?:leave|pto)[?.! ]*", text)):
+            or re.fullmatch(r"(?:show |check )?my (?:annual )?(?:leave|pto|vacation)[?.! ]*", text)):
         return clarify
     if years and year not in years:
         return {**clarify, "reason": "period"}

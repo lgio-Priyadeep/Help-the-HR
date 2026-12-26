@@ -5,6 +5,7 @@ const output = document.querySelector("[role=status]");
 const transcript = document.querySelector("#transcript");
 const account = document.querySelector("#account");
 const mic = document.querySelector("#mic");
+const voiceNote = document.querySelector("#voice-note");
 const stopWaiting = document.querySelector("#stop-waiting");
 const cancelRecording = document.querySelector("#cancel-recording");
 const ask = document.querySelector("#ask");
@@ -18,7 +19,8 @@ let pending;
 let expiry;
 
 function setWaiting(waiting) {
-  ask.disabled = question.readOnly = mic.hidden = waiting;
+  ask.disabled = question.readOnly = waiting;
+  mic.hidden = waiting || !voiceNote.hidden;
   stopWaiting.hidden = !waiting;
   if (waiting) form.setAttribute("aria-busy", "true");
   else form.removeAttribute("aria-busy");
@@ -150,8 +152,10 @@ async function send(path, body) {
     if (!response.ok) {
       output.textContent = result.detail || "The helpdesk couldn’t process your request. Try again.";
       offerRetry();
-    } else if (path === "/login") setAccount(result.employee_id);
-    else {
+    } else if (signingIn) {
+      voiceNote.hidden = response.headers?.get("X-Voice-Available") !== "0";
+      setAccount(result.employee_id);
+    } else {
       render(result, spoken);
       if (result.status === "unavailable") offerRetry();
       const offer = response.headers?.get("X-Ticket-Offer");
@@ -303,13 +307,19 @@ function refreshSaved() {
   } catch { /* Manual recovery stays available. */ }
 }
 
-async function ticketPost(body) {
-  const response = await fetch("/tickets", {
-    method: "POST", headers: {"Content-Type": "application/json", "X-Ticket-Action": "1"},
-    body: JSON.stringify(body), cache: "no-store"
-  });
-  if (!response.ok) throw new Error("Ticket request failed");
-  return response.json();
+async function ticketPost(body, timeout = 40000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    const response = await fetch("/tickets", {
+      method: "POST", headers: {"Content-Type": "application/json", "X-Ticket-Action": "1"},
+      signal: controller.signal, body: JSON.stringify(body), cache: "no-store"
+    });
+    if (!response.ok) throw new Error("Ticket request failed");
+    return await response.json();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function showOutcome(panel, data) {

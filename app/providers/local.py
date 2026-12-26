@@ -25,6 +25,10 @@ def embed(text, document):
     c = catalog()
     if len(c.ids) >= 768:
         raise ValueError("Too many sections for the local topic index")
+    # MFA is a step in VPN sign-in. Counting it as a separate topic drops
+    # the cosine score below the cutoff even for a covered VPN question.
+    if not document and re.search(r"\b(?:vpn|virtual private network)\b", text, re.I):
+        text = re.sub(r"\b(?:with|using|through) (?:sso and )?mfa\b", "", text, flags=re.I)
     values = [0.] * 768
     for index, key in enumerate(c.ids):
         slug, *_, body = c.docs[key]

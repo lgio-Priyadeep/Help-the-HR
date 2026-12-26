@@ -100,7 +100,7 @@ def check_app():
         assert client.get("/static/lookout.svg").headers["content-type"].startswith("image/svg+xml")
         body = {"question": "my leave"}
         assert client.post("/ask", json=body).status_code == 401
-        client.cookies.set("demo_session", "unknown")
+        client.cookies.set("demo_session_8000", "unknown")
         assert client.post("/ask", json=body).status_code == 401
         client.cookies.clear()
         login = client.post("/login", json={"employee_id": "E103"})

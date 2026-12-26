@@ -2,6 +2,7 @@
 import io
 import re
 from fractions import Fraction
+from pathlib import Path
 from threading import Lock
 
 from fastapi import HTTPException
@@ -33,7 +34,7 @@ _BALANCE = re.compile(
     r"how many (?P<topic>leaves?|leaf|league games) "
     r"(?:(?:days|bays|been|they['’]ve) )?(?:does|done|do|they need only),? "
     rf"(?:the )?(?P<subject>E?[0-9](?: ?[0-9]){{2}}|"
-    rf"{WORD} (?:{WORD}|near or|hero) (?:{WORD}|to)) (?:have|hand) left[.?!]?", re.I)
+    rf"{WORD} (?:{WORD}|near or|hero) (?:{WORD}|to)) (?:have|hand|and) left[.?!]?", re.I)
 _OPENING = "How many leave days does"
 _RETRY = re.compile(
     rf"{_OPENING} (?P<subject>E ?[0-9](?: ?[0-9]){{2}}) have left[.?!]?", re.I)
@@ -110,6 +111,16 @@ def decode(data):
         raise
     except Exception:
         raise HTTPException(422, "Audio could not be decoded. Please type your question.") from None
+
+
+def available():
+    if _model is not None:
+        return True
+    try:
+        return all((Path("/speech/small.en") / name).stat().st_size > 0
+                   for name in ("model.bin", "tokenizer.json", "config.json", "vocabulary.txt"))
+    except OSError:
+        return False
 
 
 def transcribe(samples):
