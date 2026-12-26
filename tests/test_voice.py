@@ -225,24 +225,31 @@ class VoiceChecks(MatrixFixture, unittest.TestCase):
             model.transcribe.return_value = ([SimpleNamespace(text=text)], None)
             self.stt.side_effect = transcribe
             result = self.send().json()
-            return result, model.transcribe.call_args.kwargs["hotwords"]
+            return result, model.transcribe.call_args.kwargs
 
-    def test_mfa_vocabulary_does_not_supply_missing_actions(self):
+    def test_decoder_does_not_supply_missing_actions(self):
         self.prepare("policy", "mfa-recovery")
-        result, vocabulary = self.whisper_output("I got a new phone. How do I reset MFA?")
-        self.assertIn("reset MFA", vocabulary)
-        self.assertNotRegex(vocabulary, r"\d")
+        result, options = self.whisper_output("I got a new phone. How do I reset MFA?")
+        self.assertFalse(options.get("hotwords"))
         self.assertEqual(result["sources"][0]["link"], "/policies/mfa-recovery/v1#reset")
         result, _ = self.whisper_output("I got a new phone. How do I use MFA?")
         self.assertEqual(result["status"], "insufficient_evidence")
         self.assertFalse(result["sources"])
 
+    def test_leave_recording_has_no_prompt_to_echo(self):
+        self.prepare("leave", None)
+        result, options = self.whisper_output("How many leave days does E102 have left?")
+        for key in ("hotwords", "initial_prompt", "prefix", "condition_on_previous_text"):
+            self.assertFalse(options.get(key), key)
+        self.assertEqual(result["transcript"], "How many leave days does [employee] have left?")
+        self.assertIn("12 days", result["text"])
+
     def test_whisper_digit_separators(self):
         for ref in ("E1-0 2", "E1-0-2", "E1 0-2"):
             with self.subTest(ref=ref):
                 self.prepare("leave", None)
-                result, vocabulary = self.whisper_output(f"How many leave days does {ref} have left?")
-                self.assertIn("leave days", vocabulary)
+                result, options = self.whisper_output(f"How many leave days does {ref} have left?")
+                self.assertFalse(options.get("initial_prompt"))
                 self.assertEqual(result["status"], "answered")
                 self.assertIn("12 days", result["text"])
                 self.assertIn("[employee]", result["transcript"])

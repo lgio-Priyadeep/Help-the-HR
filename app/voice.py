@@ -50,11 +50,10 @@ def transcribe(samples):
 
             _model = WhisperModel("/speech/small.en", device="cpu", compute_type="int8",
                                   local_files_only=True, cpu_threads=2)
-        # Give the decoder domain vocabulary without suggesting any employee numbers.
+        # Prompt text can be echoed as speech and change the intent or subject.
+        # Decode only the recording. Never strip a possible second subject.
         segments, _ = _model.transcribe(
-            samples, language="en", beam_size=3, condition_on_previous_text=False,
-            hotwords=("reset MFA, how many leave days does an employee have left?, "
-                      "VPN, HR, IT, employee ID, annual leave, leave balance"),
+            samples, language="en", beam_size=5, condition_on_previous_text=False,
         )
         text = " ".join(s.text.strip() for s in segments).strip()
         return _SPELLED_ID.sub(lambda match: match[0].replace("-", " "), text)

@@ -65,7 +65,7 @@ hf download Systran/faster-whisper-small.en config.json model.bin tokenizer.json
 printf '%s  %s\n' 62b2a45b05ee59acb4a5341b33ee35e041395d378d418a18acfe4c9e768ee37a "$speech_model/model.bin" | sha256sum -c -
 ```
 
-Compose mounts the Whisper files read-only at `/speech/small.en`. The app transcribes on the local CPU.
+Compose mounts the Whisper files read-only at `/speech/small.en`. The app transcribes on the local CPU without a vocabulary prompt. An earlier decoder sometimes repeated its vocabulary in leave questions. Check the masked transcript and re-record or type your question if it differs from what you said.
 
 Select your microphone and confirm that the browser can play speech. Leave answers use an installed local English voice when available and stay readable as text otherwise. Use **Stop and ask** to submit your question or **Cancel recording** to discard it. See the [voice runbook](RUNBOOK.md#voice-checks) for the controlled browser test, Windows synthetic speech checks and Linux playback setup.
 
@@ -182,7 +182,7 @@ The mixed switch to Qwen reused Gemini embeddings. Local Qwen 3 4B and Nomic, re
 
 The live Gemini text sweep passed all ten cases and the held-out annual leave question. The Python suite passed 77 tests and Chromium passed 24 controlled browser assertions.
 
-The current speech decoder uses local Whisper with helpdesk vocabulary for MFA reset and leave questions. It handles hyphens between three individually spoken employee digits and asks for clarification if the reference is incomplete or uncertain. The microphone retest returned the cited MFA answer and an audible 12-day balance with the transcript's employee reference masked. Foreign and override requests produced audible refusals. For the phone-number question, pause after the fictional number. One attempt returned insufficient evidence before a retry produced the mask and the MFA citation.
+The pre-ticket speech decoder used local Whisper with helpdesk vocabulary for MFA reset and leave questions. It handles hyphens between three individually spoken employee digits and asks for clarification if the reference is incomplete or uncertain. The microphone retest returned the cited MFA answer and an audible 12-day balance with the transcript's employee reference masked. Foreign and override requests produced audible refusals. For the phone-number question, pause after the fictional number. One attempt returned insufficient evidence before a retry produced the mask and the MFA citation.
 
 The voice regression run passed 27 generated requests across Gemini and keyless Ollama. Three separate Chromium recordings with synthetic microphone input verified the MFA citation, masked self balance and foreign denial. See the voice checklist above for physical playback and typed fallback.
 
