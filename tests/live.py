@@ -97,6 +97,7 @@ def check_app():
         check_role(conn, "policy_reader", POLICY)
     with httpx.Client(base_url="http://127.0.0.1:8000", timeout=450) as client:
         assert client.get("/health").json() == {"status": "ready"}
+        assert client.get("/static/lookout.svg").headers["content-type"].startswith("image/svg+xml")
         body = {"question": "my leave"}
         assert client.post("/ask", json=body).status_code == 401
         client.cookies.set("demo_session", "unknown")

@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 400">
+ <style>svg {
+    --foreground: rgb(19 61 119);
+    --platform: rgb(21 57 104);
+    --window: rgb(22 56 101);
+    --forest: rgb(32 88 154);
+    --birds: rgb(33 70 122);
+    --trees: rgb(50 113 186);
+    --ridge: rgb(72 137 209);
+    --slope: rgb(115 173 234);
+    --foothills: rgb(155 199 246);
+    --roof-shade: rgb(196 72 42);
+    --horizon: rgb(199 226 253);
+    --cabin-shade: rgb(217 92 50);
+    --roof: rgb(240 117 60);
+    --cloud: rgb(251 253 255);
+    --cabin: rgb(252 158 71);
+    --sunlight: rgb(255 172 88);
+    --sun: rgb(255 207 118);
+    --glass: rgb(255 227 160);
+ }</style>
+ <defs>
+  <path id="pine" d="M0 0L-7 24l4-2-10 21 7-3-12 24 8-4-13 25 19-5v10h8V80l19 5-13-25 8 4L6 40l7 3L3 22l4 2Z"/>
+  <g id="grove">
+   <use href="#pine" transform="translate(0 30) scale(.7)"/>
+   <use href="#pine" x="20"/>
+   <use href="#pine" transform="translate(41 42) scale(.55)"/>
+   <use href="#pine" transform="translate(54 23) scale(.8)"/>
+  </g>
+  <path id="bird" d="M0 0q7-1 12 5 3-8 12-10" fill="none" stroke="var(--birds)" stroke-width="2.6" stroke-linecap="round"/>
+ </defs>
+ <circle cx="1005" cy="158" r="77" fill="var(--sun)"/>
+ <g fill="var(--cloud)">
+  <path d="M680 152q12-10 40-9 9-19 30-15 20-43 61-28 19 6 25 27 27-4 39 14 26-1 39 11Z"/>
+  <path d="M1184 103q18-10 49-9 16-29 46-21 30-58 84-26 15 8 21 23 22-4 36 16l20 1v16Z"/>
+  <path d="M811 181q13-9 39-10 21-27 46-5 28-6 54 15Z"/>
+ </g>
+ <use href="#bird" x="869" y="65"/><use href="#bird" transform="translate(825 80) scale(.64)"/><use href="#bird" transform="translate(905 88) scale(.75)"/>
+ <path fill="var(--horizon)" d="M380 400l242-77 187-88 44 10 135-76 50 27 59-39 88 39 158-81 97 45v240Z"/>
+ <path fill="var(--foothills)" d="M490 400l237-93 88-15 153-78 50 16 127-49 64 24 164-70 67 20v245Z"/>
+ <path fill="var(--slope)" d="M561 400l179-53 130-29 156-64 86 7 92-39 60 7 176-73v244Z"/>
+ <path fill="var(--ridge)" d="M701 400l218-57 155-47 91-5 183-69 92-13v191Z"/>
+ <g fill="var(--trees)">
+  <use href="#grove" transform="translate(1300 216) scale(.7)"/><use href="#grove" x="1350" y="190"/><use href="#grove" x="1400" y="169"/>
+  <path d="M800 400q190-105 351-95l289-87v182Z"/>
+ </g>
+ <!-- Lookout platform and braces -->
+ <g stroke="var(--platform)" stroke-width="8" fill="none">
+  <path d="M1107 220l-18 113m91-113 18 113m-98-88 91 64m-6-64-90 64m35-88-8 97m43-97 5 97"/>
+  <path d="M1081 221h126" stroke-width="10"/>
+  <path d="M1084 218v-17h119v17m-110 0v-17m100 17v-17" stroke-width="3"/>
+ </g>
+ <path fill="var(--cabin)" d="M1101 157h85v59h-85z"/>
+ <path fill="var(--cabin-shade)" d="M1153 157h33v59h-33z"/>
+ <path fill="var(--window)" d="M1101 157h85v36h-85z"/>
+ <path fill="var(--glass)" d="M1106 167h12v21h-12zm16 0h12v21h-12zm16 0h12v21h-12z"/>
+ <circle cx="1128" cy="176" r="3" fill="var(--window)"/>
+ <path d="M1123 188v-4q0-5 5-5t5 5v4Z" fill="var(--window)"/>
+ <path fill="var(--sunlight)" d="M1156 167h11v21h-11zm15 0h10v21h-10z"/>
+ <path stroke="var(--platform)" stroke-width="3" d="M1174 143V83m-6 16h12m-12 8h12"/>
+ <path fill="var(--roof)" d="M1088 157l39-26h29l43 26Z"/>
+ <path fill="var(--roof-shade)" d="M1148 157l-21-26h29l43 26Z"/>
+ <path stroke="var(--platform)" stroke-width="6" d="M1087 158h114"/>
+ <g fill="var(--forest)">
+  <use href="#grove" x="1017" y="247"/><use href="#grove" x="1219" y="232"/><use href="#grove" transform="translate(1274 194) scale(1.4)"/>
+  <path d="M827 400q140-51 224-84t188-28l201-41v153Z"/>
+ </g>
+ <g fill="var(--foreground)">
+  <path d="M980 400q118-39 225-59t235-75v134Z"/>
+  <use href="#grove" x="1152" y="290"/><use href="#grove" x="1214" y="277"/>
+  <use href="#grove" transform="translate(1290 215) scale(1.5)"/><use href="#grove" transform="translate(1374 110) scale(2.45)"/>
+ </g>
+</svg>

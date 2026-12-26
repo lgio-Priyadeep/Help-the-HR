@@ -5,7 +5,11 @@ const output = document.querySelector("[role=status]");
 const transcript = document.querySelector("#transcript");
 const account = document.querySelector("#account");
 const mic = document.querySelector("#mic");
+const stopWaiting = document.querySelector("#stop-waiting");
 const cancelRecording = document.querySelector("#cancel-recording");
+const ask = document.querySelector("#ask");
+const nextStep = document.querySelector("#next-step");
+const welcome = document.querySelector(".welcome");
 const speech = window.speechSynthesis;
 let latest = 0;
 let recorder;
@@ -13,12 +17,20 @@ let discardRecording;
 let pending;
 let expiry;
 
+function setWaiting(waiting) {
+  ask.disabled = question.readOnly = mic.hidden = waiting;
+  stopWaiting.hidden = !waiting;
+  if (waiting) form.setAttribute("aria-busy", "true");
+  else form.removeAttribute("aria-busy");
+}
+
 function clearResult() {
   latest++;
   ticket.replaceChildren();
   historyPanel.replaceChildren();
   historyReceipt = undefined;
   receiptInput.value = "";
+  receiptInput.setCustomValidity("");
   recovery.open = false;
   lookupVersion++;
   pending?.abort();
@@ -31,6 +43,9 @@ function clearResult() {
   speech?.cancel();
   transcript.textContent = "";
   output.replaceChildren();
+  nextStep.replaceChildren();
+  mic.disabled = false;
+  setWaiting(false);
   return latest;
 }
 
@@ -40,35 +55,63 @@ function setAccount(employee) {
   recovery.hidden = !employee;
   saved.replaceChildren();
   if (employee) refreshSaved();
-  login.hidden = Boolean(employee);
+  welcome.hidden = login.hidden = Boolean(employee);
   form.hidden = !employee;
-  account.textContent = employee || "Local demo";
-  question.value = "";
+  account.textContent = employee || "Demo account";
+  question.setCustomValidity("");
+  question.value = employee ? selectedQuestion : "";
+  selectedQuestion = "";
+  dialog.close();
   if (employee) {
     question.focus();
     expiry = setTimeout(() => setAccount(null), 1800000);
   } else {
-    output.textContent = "Please sign in.";
+    login.focus();
+    output.textContent = "Your session ended. Sign in again to ask a question.";
   }
 }
 
 function render(result, spoken) {
   transcript.textContent = result.transcript ? "You said “" + result.transcript + "”" : "";
   output.textContent = result.text;
+  if (result.status === "insufficient_evidence") {
+    const heading = document.createElement("h2");
+    heading.textContent = "No matching policy";
+    output.prepend(heading);
+  }
+  const unclearRecording = spoken && result.status === "clarify" && !result.transcript;
+  if (unclearRecording) {
+    output.append(" Try typing your question. For your own leave balance, you can say “How many leave days do I have left?”");
+  }
+  if (unclearRecording || result.status === "insufficient_evidence") {
+    button(nextStep, spoken ? "Type question" : "Edit question", () => {
+      question.focus();
+      nextStep.replaceChildren();
+    });
+  }
   let privateAnswer = false;
   for (const source of result.sources) {
     if (source.label === "Employee leave records" && source.updated_at) {
       privateAnswer = true;
       const detail = document.createElement("div");
-      detail.textContent = source.label + " · Updated " + source.updated_at;
+      detail.className = "source";
+      const time = document.createElement("time");
+      time.dateTime = source.updated_at;
+      time.textContent = new Date(source.updated_at).toLocaleString("en-GB", {
+        dateStyle: "medium", timeStyle: "short", timeZone: "UTC"
+      }) + " UTC";
+      detail.append(source.label + " · Updated ", time);
       output.append(detail);
       continue;
     }
     if (!/^\/policies\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+#[a-zA-Z0-9_-]+$/.test(source.link)) continue;
     const link = document.createElement("a");
     link.href = source.link;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.setAttribute("aria-label", source.label + " (opens in a new tab)");
     link.textContent = source.label;
-    output.append(" ", link);
+    output.append(link);
   }
   if (!spoken || !speech) return;
   try {
@@ -86,7 +129,14 @@ async function send(path, body) {
   const request = clearResult();
   const spoken = path === "/voice";
   pending = new AbortController();
-  output.textContent = spoken ? "Transcribing…" : "Working…";
+  const signingIn = path === "/login";
+  if (!signingIn) setWaiting(true);
+  output.textContent = signingIn ? "" : spoken ? "Transcribing and checking your question…" : "Checking your question…";
+  function offerRetry() {
+    if (signingIn) button(nextStep, "Retry sign-in", () => login.click());
+    else if (spoken) button(nextStep, "Type question", () => question.focus());
+    else button(nextStep, "Retry question", () => form.requestSubmit());
+  }
   try {
     const response = await fetch(path, {
       method: "POST", signal: pending.signal,
@@ -96,15 +146,26 @@ async function send(path, body) {
     const result = await response.json();
     if (request !== latest) return;
     if (response.status === 401) return setAccount(null);
-    if (!response.ok) output.textContent = result.detail || "Please try again.";
-    else if (path === "/login") setAccount(result.employee_id);
+    if (!response.ok) {
+      output.textContent = result.detail || "The helpdesk couldn’t process your request. Try again.";
+      offerRetry();
+    } else if (path === "/login") setAccount(result.employee_id);
     else {
       render(result, spoken);
+      if (result.status === "unavailable") offerRetry();
       const offer = response.headers?.get("X-Ticket-Offer");
-      if (offer) button(ticket, "Still need help? Review ticket", () => review(offer, request));
+      if (offer) button(ticket, "Review ticket", () => review(offer, request), true);
     }
   } catch {
-    if (request === latest) output.textContent = "Connection failed. Please try again.";
+    if (request === latest) {
+      output.textContent = "Couldn’t reach the helpdesk. Check your connection and try again.";
+      offerRetry();
+    }
+  } finally {
+    if (request === latest) {
+      pending = undefined;
+      setWaiting(false);
+    }
   }
 }
 
@@ -128,6 +189,8 @@ mic.onclick = async () => {
     chunks.length = 0;
   };
   cancelRecording.hidden = false;
+  ask.disabled = mic.disabled = true;
+  output.textContent = "Allow microphone access to record your question.";
   try {
     stream = await navigator.mediaDevices.getUserMedia({audio: true});
     if (request !== latest) return stopCapture();
@@ -150,6 +213,7 @@ mic.onclick = async () => {
       }
     };
     current.start();
+    mic.disabled = false;
     mic.textContent = "Stop and ask";
     output.textContent = "Listening… Recording stops after 29 seconds.";
     timer = setTimeout(() => {
@@ -163,11 +227,36 @@ mic.onclick = async () => {
   }
 };
 
-cancelRecording.onclick = clearResult;
-login.onclick = () => send("/login", {});
+stopWaiting.onclick = () => {
+  clearResult();
+  question.focus();
+};
+cancelRecording.onclick = () => {
+  clearResult();
+  mic.focus();
+};
+login.onclick = async () => {
+  login.disabled = true;
+  login.setAttribute("aria-busy", "true");
+  try {
+    await send("/login", {});
+  } finally {
+    login.disabled = false;
+    login.removeAttribute("aria-busy");
+  }
+};
 form.onsubmit = event => {
   event.preventDefault();
-  send("/ask", {question: question.value});
+  if (!question.value.trim()) {
+    question.setCustomValidity("Enter an HR or IT question.");
+    question.reportValidity();
+    return;
+  }
+  send("/ask", {question: question.value.trim()});
+};
+question.oninput = () => {
+  question.setCustomValidity("");
+  nextStep.replaceChildren();
 };
 window.addEventListener("pagehide", clearResult);
 
@@ -223,12 +312,19 @@ function showOutcome(panel, data) {
   const messages = {
     sending: "Submission in progress. Check status again.",
     unknown: "Creation could not be verified. Contact support before trying again.",
-    cancelled: "Ticket cancelled.", expired: "Preview expired.",
+    cancelled: "Ticket cancelled.", expired: "Preview expired. Ask your question again for a new preview.",
     rejected: "No ticket was sent. Ask again for a new preview.",
     pending: "Waiting for confirmation. No ticket sent.",
-    success: "Ticket created. Reference " + data.item
+    success: "Ticket created. Reference"
   };
-  panel.textContent = messages[data.state] || "Check ticket status.";
+  const outcome = document.createElement("p");
+  outcome.textContent = messages[data.state] || "Check ticket status.";
+  if (data.state === "success") {
+    const reference = document.createElement("samp");
+    reference.textContent = data.item;
+    outcome.append(" ", reference);
+  }
+  panel.replaceChildren(outcome);
   if (data.state === "success" && data.link && /^https:\/\/[a-z0-9-]+\.monday\.com\/boards\/[1-9]\d*\/pulses\/[1-9]\d*$/.test(data.link)) {
     const link = document.createElement("a");
     link.href = data.link;
@@ -257,10 +353,20 @@ async function lookup(receipt) {
     if (version === lookupVersion) historyPanel.textContent = "Unable to check. Verify the code and sign in again if needed.";
   }
 }
-document.querySelector("#lookup").onclick = () => lookup(receiptInput.value.trim());
+function checkReceipt() {
+  const receipt = receiptInput.value.trim();
+  receiptInput.setCustomValidity(receipt ? "" : "Enter the private code from your ticket preview.");
+  if (receiptInput.reportValidity()) lookup(receipt);
+}
+receiptInput.oninput = () => receiptInput.setCustomValidity("");
+receiptInput.onkeydown = event => {
+  if (event.key === "Enter") checkReceipt();
+};
+document.querySelector("#lookup").onclick = checkReceipt;
 
 async function review(offer, request, repeat) {
   ticket.textContent = "Preparing preview…";
+  ticket.focus();
   try {
     const data = await ticketPost({action: "preview", offer, repeat});
     if (request !== latest) return;
@@ -281,6 +387,7 @@ async function review(offer, request, repeat) {
     const change = async action => {
       invalidateLookup(receipt);
       ticket.textContent = "Checking ticket…";
+      ticket.focus();
       try {
         const result = await ticketPost({action, offer, receipt});
         if (request !== latest) return;
@@ -292,7 +399,7 @@ async function review(offer, request, repeat) {
         ticket.append(code);
       }
     };
-    const confirmTicket = button(ticket, "Confirm creation", () => change("confirm"));
+    const confirmTicket = button(ticket, "Create ticket", () => change("confirm"));
     button(ticket, "Cancel", () => change("cancel"), true);
     try {
       if (savedHandles().length >= 32 && !sessionStorage.getItem(prefix + receipt)) throw new Error();
@@ -310,4 +417,38 @@ async function review(offer, request, repeat) {
     ticket.textContent = "Preview unavailable. Check for an existing ticket or try again after five minutes.";
     button(ticket, "Retry preview", () => review(offer, request, repeat), true);
   }
+}
+
+const dialog = document.querySelector("dialog");
+const draft = document.querySelector("#draft");
+const proceed = document.querySelector("#continue");
+let selectedQuestion = "";
+
+function showGuide(example = "") {
+  document.querySelector("#dialog-title").textContent = example ? "Sign in to ask" : "How it works";
+  draft.textContent = example;
+  document.querySelector("#instructions").textContent = example
+    ? "You can edit this question before sending it. The demo uses fictional employee records."
+    : "Use the E102 demo account to type or record an HR or IT question. Check the sources below your answer. If a ticket is offered, review it and confirm before it’s created.";
+  proceed.hidden = login.hidden || login.disabled;
+  dialog.showModal();
+}
+
+document.querySelector("#guide").onclick = () => showGuide();
+document.querySelector("#close").onclick = () => dialog.close();
+proceed.onclick = () => {
+  selectedQuestion = draft.textContent;
+  dialog.close();
+  login.click();
+};
+
+for (const example of document.querySelectorAll(".examples button")) {
+  example.onclick = () => {
+    if (login.disabled) return;
+    if (form.hidden) return showGuide(example.textContent);
+    clearResult();
+    question.setCustomValidity("");
+    question.value = example.textContent;
+    question.focus();
+  };
 }

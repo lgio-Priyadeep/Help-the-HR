@@ -44,7 +44,8 @@
     setAccount("E102");
     window.fetch = async () => reply(answer);
     await send("/voice", payload);
-    assert(output.textContent.includes(answer.sources[0].updated_at), "source timestamp");
+    assert(output.querySelector("time")?.dateTime === answer.sources[0].updated_at &&
+           output.querySelector("time").textContent.endsWith("03:25 UTC"), "source timestamp");
     assert(transcript.textContent.includes("[employee]"), "masked transcript");
     assert(!spoken.length, "remote voice must never receive a record");
     voices = [{lang: "en-GB", localService: true}];
@@ -56,6 +57,12 @@
     await send("/ask", {});
     assert(clean() && form.hidden && !login.hidden && cancels > before, "expiry clears playback and record");
     setAccount("E102");
+    const stopped = defer();
+    assert(!stopWaiting.hidden && question.readOnly, "can stop waiting during inference");
+    stopWaiting.click();
+    await stopped();
+    assert(clean() && !question.readOnly && !mic.hidden && stopWaiting.hidden && spoken.length === 1,
+           "stopping restores input and discards late speech and private data");
     const late = defer();
     window.fetch = async () => reply(refusal);
     await send("/ask", {});
@@ -86,7 +93,9 @@
       output.querySelector("a").textContent === "<strong>[redacted]</strong>", "inert answer and source");
     window.fetch = async () => reply({...answer, sources: [{label: "Policy", link: "/policies/test/v1#days"}]});
     await send("/ask", {});
-    assert(!!output.querySelector("a"), "citation present");
+    const citation = output.querySelector("a");
+    assert(citation?.target === "_blank" && citation.relList.contains("noopener"),
+           "citation opens separately without losing the answer");
     window.fetch = async () => reply({...refusal, status: "insufficient_evidence"});
     await send("/ask", {});
     assert(!output.querySelector("a") && clean(), "abstention clears citation");
@@ -143,7 +152,14 @@
     assert(released === 3 && uploads === 1, "stop and ask releases mic and submits exactly once");
     await new Promise(resolve => setTimeout(resolve, 0));
     assert(output.textContent.includes(answer.text) && cancelRecording.hidden, "stopped recording renders answer");
+    window.fetch = async () => reply({status: "clarify", text: "Please clarify.", sources: []});
+    await send("/voice", payload);
+    assert(clean() && nextStep.textContent === "Type question" && output.textContent.includes("your own leave"),
+           "unclear recording offers typed recovery without a record");
+    nextStep.querySelector("button").click();
+    assert(document.activeElement === question, "typed recovery focuses the question");
     const beforePlaybackFailure = spoken.length;
+    window.fetch = async () => reply(answer);
     synth.speak = () => { throw new Error("playback unavailable"); };
     await send("/voice", payload);
     assert(output.textContent.includes(answer.text) && !form.hidden && spoken.length === beforePlaybackFailure,

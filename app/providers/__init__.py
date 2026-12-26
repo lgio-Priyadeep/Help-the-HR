@@ -99,12 +99,18 @@ class Providers:
         # Resolve mutable Ollama tags only on the policy path, never at login.
         if self.embedding_provider != "ollama":
             return self.embedding_model
-        url = self.settings["ollama"].rstrip("/") + "/api/tags"
-        response = httpx.get(url, timeout=10)
+        base = self.settings["ollama"].rstrip("/")
+        response = httpx.get(base + "/api/tags", timeout=10)
         response.raise_for_status()
         for item in response.json()["models"]:
             if item["name"] in (self.embedding_model, self.embedding_model + ":latest"):
-                return self.embedding_model + "@" + item["digest"]
+                # CPU kernels can change cosine scores across Ollama releases
+                # even when the model digest stays fixed. Recalibrate separately.
+                runtime = httpx.get(base + "/api/version", timeout=10).raise_for_status()
+                version = runtime.json()["version"]
+                if not isinstance(version, str) or not version.strip():
+                    raise ValueError("Missing Ollama version")
+                return self.embedding_model + "@" + item["digest"] + ":ollama-" + version
         raise ValueError("Pull the configured Ollama embedding model")
 
     def post(self, name, path, **body):

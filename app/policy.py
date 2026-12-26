@@ -103,6 +103,10 @@ def snapshot(conn, slug, version):
         WHERE slug=%s AND version=%s AND ordinal=0""", (slug, version)).fetchone()
     if row:
         title, anchor, body = map(escape, row)
-        return (f'<!doctype html><meta charset="utf-8"><title>{title}</title>'
+        return ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
+                '<meta name="viewport" content="width=device-width, initial-scale=1">'
+                '<link rel="stylesheet" href="/static/style.css?v=lookout2">'
+                f'<title>{title} · Employee helpdesk</title></head><body>'
+                '<main class="wrap policy"><nav><a href="/">Employee helpdesk</a></nav>'
                 f'<h1>{title} ({escape(version)})</h1><h2 id="{anchor}">{anchor.capitalize()}</h2>'
-                f'<p>{body}</p>')
+                f'<p>{body}</p></main></body></html>')

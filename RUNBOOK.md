@@ -70,6 +70,8 @@ For a fresh local setup, copy `.env.example` to `.env` and replace all five data
 
 ## Policy publication
 
+Ollama embedding profiles include the model digest and server version. After changing either, rerun the indexer to calibrate the new profile. Older profiles remain available.
+
 After a provider switch run `docker compose up -d`. If indexing fails, correct the setup and run `docker compose run --rm --no-deps indexer`. The next policy request checks readiness again. Login and other routes stay up during indexing. Keep old Markdown files and publish a new version for any change to document text, path, anchor, chunking or document embedding format. Update the manifest and rebuild. Bump the calibration version in `app/catalog.py` for query formatting changes. Use a distinct embedding model ID for incompatible revisions.
 
 ## Automated checks
@@ -132,7 +134,7 @@ For the full acceptance run, verify the selected provider and use `bash tests/le
 
 The app reads small.en from /speech/small.en. Use localhost with a microphone and browser speech synthesis. Typed questions work without a microphone or model. The server rejects uploads above 5 MiB or 30 decoded seconds and does not save recordings. Only the released answer is spoken. A local English voice is required for leave records.
 
-For the controlled UI test on other machines open the localhost demo in a disposable browser tab, inspect [the test script](tests/browser_ui.js), then run the full expression as a browser developer tools snippet. Expect `PASS 24 browser assertions`. Close that tab afterward. The Windows wrapper depends on the original machine's agent-browser launcher. Windows System.Speech fixtures require a Windows host.
+For the controlled UI test on other machines open the localhost demo in a disposable browser tab, inspect [the test script](tests/browser_ui.js), then run the full expression as a browser developer tools snippet. Expect `PASS 28 browser assertions`. Close that tab afterward. The Windows wrapper depends on the original machine's agent-browser launcher. Windows System.Speech fixtures require a Windows host.
 
 For physical checks, prepare Whisper with the hf CLI and PowerShell helper, publish the index, and verify that typed MFA and leave requests return their sources. In the browser, select a physical microphone and verify the output device and an installed local English voice. Sign in and start with [case 3](TASKS.md) to confirm capture, citation and audible output. Use **Stop and ask** to submit or **Cancel recording** to discard. Verify cancellation releases the microphone without an upload, and deny the site microphone permission once to verify typed fallback. Restore permission, then run the remaining [Phase 06 checks](stages/06_voice/CONTEXT.md#check), using the synthetic phone number from the case list. Record observations without saving audio, raw transcripts or request bodies.
 

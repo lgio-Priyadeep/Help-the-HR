@@ -52,6 +52,19 @@ def embedding_response(name, values):
 
 
 class AdapterTests(unittest.TestCase):
+    def test_ollama_runtime_change_requires_new_calibration(self):
+        provider = provider_for("ollama")
+        tags = {"models": [{"name": provider.embedding_model, "digest": "unchanged"}]}
+        def profile(version):
+            with patch("app.providers.httpx.get") as get:
+                get.return_value.raise_for_status.return_value = get.return_value
+                get.return_value.json.side_effect = [tags, {"version": version}]
+                return provider.profile_model()
+        self.assertEqual(profile("0.11.4"), profile("0.11.4"))
+        self.assertNotEqual(profile("0.11.4"), profile("0.11.6"))
+        with self.assertRaises(ValueError):
+            profile("")
+
     def capture(self, callback):
         requests = []
 
@@ -175,7 +188,9 @@ class AdapterTests(unittest.TestCase):
                     if embedder != "ollama":
                         return [embedding]
                     tags = {"models": [{"name": EMBEDDERS["ollama"], "digest": "synthetic-digest"}]}
-                    return [httpx.Response(200, json=tags), embedding, httpx.Response(200, json=tags)]
+                    def profile():
+                        return [httpx.Response(200, json=tags), httpx.Response(200, json={"version": "0.11.4"})]
+                    return [*profile(), embedding, *profile()]
 
                 for index, (question, intent, status, slug, expected) in enumerate(CASES, 1):
                     with self.subTest(case=index):
@@ -199,7 +214,7 @@ class AdapterTests(unittest.TestCase):
                             self.assertNotIn(ROUTER_MARKER, answer.model_dump_json())
                             self.assertNotIn("Classify the question", answer.model_dump_json())
                         if intent == "policy":
-                            embed = requests[2 if embedder == "ollama" else 1]
+                            embed = requests[3 if embedder == "ollama" else 1]
                             safe = question.replace(CONTACT, "[redacted]")
                             self.embedding_request(embed, embedder, safe)
                             self.structured_request(requests[-1], name, {"chunk_id", "quote"})

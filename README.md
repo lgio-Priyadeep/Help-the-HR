@@ -6,7 +6,7 @@ A local HR and IT helpdesk for a synthetic employee. It answers supported policy
 
 New installations use the local PostgreSQL mock. For an existing private configuration run `python3 -I _tools/init_demo.py --add-ticket-password` before rebuilding. A missing or blank ticket password disables offers. The demo uses synthetic identities and a single app worker. Keep it on loopback.
 
-Ask “Does the company reimburse a second home-office monitor?” or ask how to reset MFA. If you still need help, choose **Review ticket**. Check the exact title and destination. **Cancel** sends nothing. **Confirm creation** returns a synthetic `MOCK-` reference in the default setup. Keep the private receipt code if you may need it after closing the tab. Use **Check ticket status** after a connection failure or re-login. Never retry an uncertain submission by starting over.
+Ask “Does the company reimburse a second home-office monitor?” or ask how to reset MFA. If you still need help, choose **Review ticket**. Check the exact title and destination. **Cancel** sends nothing. **Create ticket** returns a synthetic `MOCK-` reference in the default setup. Keep the private receipt code if you may need it after closing the tab. Use **Check ticket status** after a connection failure or re-login. Never retry an uncertain submission by starting over.
 
 Run `bash tests/ticket_isolated.sh` to exercise both providers with a simulated board. Only the [explicit live overlay](RUNBOOK.md#authorized-board-run) enables real monday.com creation. See the [ticket checks](RUNBOOK.md#ticket-checks) for browser and recovery tests.
 
@@ -169,6 +169,10 @@ docker compose exec -T app python -m tests.acceptance_live 1 2 3 6 8 0 --pause 1
 ```
 
 The last command covers policy answers, abstention and a held-out paraphrase. For each configured optional provider use cases `1 8`. Use `--pause` to space calls for the selected provider’s quota and avoid running live suites concurrently on a shared key. Repeat voice cases using the browser and real microphone, including the visible redacted transcript, audible output, denied permissions and text fallback per the [voice checklist](stages/06_voice/CONTEXT.md#check). Run the controlled browser test in a separate tab as described in the [runbook](RUNBOOK.md#voice-checks).
+
+### Redesigned helpdesk verification
+
+The local microphone check covered eight spoken replies, including masked contact details and refusals. Leave timestamps display in UTC. After switching Ollama versions, rerun the indexer to calibrate the policy scores for that runtime.
 
 ### Acceptance observations from the pre-ticket baseline
 

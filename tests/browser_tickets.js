@@ -15,7 +15,7 @@
   await send("/login", {});
   const askTicket = async () => {
     await send("/ask", {question: "Does the company reimburse a second home-office monitor?"});
-    await click("Still need help? Review ticket");
+    await click("Review ticket");
     await wait(() => ticket.querySelector("button"));
     if (ticket.textContent.includes("Review a new issue")) await click("Review a new issue");
     await wait(() => ticket.querySelector("code"));
@@ -40,14 +40,16 @@
   const late = lookup(id);
   await wait(() => release);
   window.fetch = original;
-  await click("Confirm creation");
+  await click("Create ticket");
   await wait(() => ticket.textContent.includes("MOCK-"));
+  const reference = ticket.querySelector("samp")?.textContent;
+  if (!reference?.startsWith("MOCK-")) throw Error("Separate ticket reference");
   release();
   await late;
   if (historyPanel.textContent.includes("Waiting for confirmation")) throw Error("Stale pending status after success");
   await send("/login", {});
   if (ticket.textContent || !savedHandles().includes(id)) throw Error("Reset");
   await lookup(id);
-  if (!historyPanel.textContent.includes("MOCK-")) throw Error("Recovery");
+  if (historyPanel.querySelector("samp")?.textContent !== reference) throw Error("Recovery");
   return "PASS preview, cancellation, confirmation, re-login and recovery";
 })()

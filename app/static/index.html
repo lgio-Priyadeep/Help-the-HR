@@ -4,43 +4,66 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Employee helpdesk</title>
-  <link rel="stylesheet" href="/static/style.css?v=tickets1">
-  <script src="/static/app.js?v=tickets2" defer></script>
+  <link rel="stylesheet" href="/static/style.css?v=lookout3">
+  <script src="/static/app.js?v=lookout3" defer></script>
 </head>
 <body>
-  <header>
+  <header class="wrap">
     <svg aria-hidden="true" viewBox="0 0 40 40" width="36" height="36">
-      <rect width="40" height="40" rx="12" fill="#155844"/>
-      <path d="M10 13q0-3 3-3h14q3 0 3 3v10q0 3-3 3h-8l-7 5v-5q-2 0-2-3z" fill="#dcf6ad"/>
-      <path d="M15 16h10m-10 5h6" stroke="#155844" stroke-width="2" stroke-linecap="round"/>
+      <path fill="currentColor" d="M3 18a17 17 0 1 1 9 16L3 37l2-10Q3 23 3 18"/>
+      <path d="M11 21l6-7 4 5 3-4 5 6" stroke="var(--paper)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
     </svg>
-    Employee helpdesk
-    <span id="account">Local demo</span>
+    <span>Employee helpdesk</span>
+    <span id="account">Demo account</span>
+    <button id="guide" aria-label="How it works" aria-haspopup="dialog"><span>How it works</span></button>
   </header>
   <main>
-    <p class="eyebrow">HR &amp; IT SUPPORT</p>
-    <h1>How can we help?</h1>
-    <p class="intro">Ask about time off, workplace policies or IT access.</p>
-    <section>
-      <button id="login">Sign in as E102 <span aria-hidden="true">→</span></button>
+    <section class="welcome">
+      <div class="wrap">
+        <h1>Ask HR and IT</h1>
+        <p class="intro">Check your leave balance, find a policy or get help with work tools.</p>
+        <button id="login"><span>Sign in as E102 <span aria-hidden="true">→</span></span><span>Signing in…</span></button>
+      </div>
+    </section>
+    <div class="wrap workspace">
       <form hidden>
-        <label for="question">Your question</label>
-        <textarea id="question" rows="4" placeholder="Type your question here…"></textarea>
-        <button>Ask helpdesk <span aria-hidden="true">→</span></button>
-        <button id="mic" type="button">Record question</button>
-        <button id="cancel-recording" type="button" hidden>Cancel recording</button>
+        <h1><label for="question">Ask HR and IT</label></h1>
+        <textarea id="question" required rows="3" placeholder="How do I connect to the company VPN?"></textarea>
+        <div class="actions">
+          <button id="ask">Send question <span aria-hidden="true">→</span></button>
+          <button id="mic" class="secondary" type="button">Record question</button>
+          <button id="stop-waiting" class="secondary" type="button" hidden>Stop waiting</button>
+          <button id="cancel-recording" class="secondary" type="button" hidden>Cancel recording</button>
+        </div>
       </form>
       <div id="transcript"></div>
-      <div role="status" aria-live="polite"></div>
-      <div id="ticket" aria-live="polite"></div>
+      <div role="status"></div>
+      <div id="next-step"></div>
+      <div id="ticket" tabindex="-1" aria-live="polite"></div>
       <details id="recovery" hidden><summary>Check ticket status</summary>
         <label for="receipt">Private receipt code</label>
-        <input id="receipt" autocomplete="off" maxlength="43">
+        <input required id="receipt" autocomplete="off" maxlength="43">
         <button id="lookup" type="button">Check status</button>
         <div id="saved"></div><div id="history" aria-live="polite"></div>
       </details>
-    </section>
-    <p class="note">Demo accounts use fictional data. Check the cited policy for details.</p>
+      <section class="examples">
+        <h2>Common questions</h2>
+        <button type="button">How many leave days do I have left?</button>
+        <button type="button">How do I connect to the company VPN?</button>
+        <button type="button">I got a new phone. How do I reset MFA?</button>
+        <button type="button">How many annual leave days do full-time employees get?</button>
+      </section>
+      <p class="note">This demo uses fictional employee records.</p>
+    </div>
   </main>
+  <dialog aria-labelledby="dialog-title">
+    <h2 id="dialog-title">How it works</h2>
+    <p id="draft"></p>
+    <p id="instructions"></p>
+    <div class="actions">
+      <button id="continue">Sign in as E102</button>
+      <button id="close" class="secondary">Close</button>
+    </div>
+  </dialog>
 </body>
 </html>
