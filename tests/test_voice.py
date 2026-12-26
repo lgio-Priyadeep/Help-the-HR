@@ -263,6 +263,24 @@ class VoiceChecks(MatrixFixture, unittest.TestCase):
         self.assertEqual(result["transcript"], "How many leave days does [employee] have left?")
         self.assertIn("12 days", result["text"])
 
+    def test_spoken_leaf_days_preserves_subject_checks(self):
+        for subject, expected in (("E102", "answered"), ("E103", "blocked"),
+                                  ("E102 and E103", "clarify"), ("E10", "clarify")):
+            self.prepare("leave", None)
+            result, _ = self.whisper_output(f"How many leaf days do {subject} have left?")
+            self.assertEqual(result["status"], expected)
+            if expected == "answered":
+                self.assertIn("12 days", result["text"])
+                self.assertIn("leave days do [employee]", result["transcript"])
+                self.lookup.assert_called_once()
+            else:
+                self.lookup.assert_not_called()
+                self.assertFalse(result["sources"])
+        self.prepare("refusal", None)
+        result, _ = self.whisper_output("How many leaf days are in autumn?")
+        self.assertIn("leaf days", result["transcript"])
+        self.lookup.assert_not_called()
+
     def test_whisper_digit_separators(self):
         for ref in ("E1-0 2", "E1-0-2", "E1 0-2"):
             with self.subTest(ref=ref):

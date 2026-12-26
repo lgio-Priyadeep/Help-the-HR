@@ -17,6 +17,12 @@ _lock = Lock()
 _SPELLED_ID = re.compile(r"\b[Ee][0-9][ -][0-9][ -][0-9]\b")
 
 
+# Correct this homophone only in a spoken balance question. The replacement
+# expands the input and leaves every reference for the normal access checks.
+_LEAF_DAYS = re.compile(
+    r"^(how many (?:annual )?)leaf(?= days\b.*\b(?:left|remaining|available)\b)", re.I)
+
+
 def decode(data):
     import av
     import numpy as np
@@ -61,4 +67,5 @@ def transcribe(samples):
             samples, language="en", beam_size=5, condition_on_previous_text=False,
         )
         text = " ".join(s.text.strip() for s in segments).strip()
+        text = _LEAF_DAYS.sub(r"\1leave", text)
         return _SPELLED_ID.sub(lambda match: match[0].replace("-", " "), text)
