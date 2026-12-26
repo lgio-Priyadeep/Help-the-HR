@@ -69,7 +69,7 @@ Compose mounts the Whisper files read-only at `/speech/small.en`. The first pass
 
 Select your microphone and confirm that the browser can play speech. Leave answers use an installed local English voice when available and stay readable as text otherwise. Use **Stop and ask** to submit your question or **Cancel recording** to discard it. See the [voice runbook](RUNBOOK.md#voice-checks) for the controlled browser test, Windows synthetic speech checks and Linux playback setup.
 
-For the balance test, say the full question “How many leave days does E one zero two have left?” Speak each digit separately. A recognized employee reference displays as `[employee]`. If a digit is lost or the first letter is unclear, the app may ask you to clarify. For the phone test use only the synthetic number in case 6, pause, then say “How do I reset M F A?” Check for `[redacted]` and the MFA Recovery citation.
+For the balance test, ask “What is the leave balance for E one zero two?” Speak each digit separately. A recognized employee reference displays as `[employee]`. If a digit is lost or the first letter is unclear, the app may ask you to clarify. For the phone test use only the synthetic number in case 6, pause, then say “How do I reset M F A?” Check for `[redacted]` and the MFA Recovery citation.
 
 ### Keyless Ollama and optional hosted providers
 
@@ -154,11 +154,12 @@ Check `docker compose ps` for loopback ingress on the app only. Run database mut
 bash tests/policy_isolated.sh
 bash tests/gemini_fixture.sh
 bash tests/leave_isolated.sh --live
+bash tests/ticket_isolated.sh
 docker compose stop ollama
 bash tests/policy_isolated.sh --stored-models
 ```
 
-For a container-reachable native Ollama service, set `OLLAMA_BASE_URL` in the shell and use `bash tests/policy_isolated.sh --live`. The PowerShell equivalents and separate fixture commands are in the [runbook](RUNBOOK.md#automated-checks). The fixture suites use real PostgreSQL and mocked inference for controlled failures.
+For a container-reachable native Ollama service, set `OLLAMA_BASE_URL` in the shell and use `bash tests/policy_isolated.sh --live` in place of the stored-models command. Also run `bash tests/gemini_fixture.sh --mixed` with the same URL. See the [ticket checks](RUNBOOK.md#ticket-checks) for the disposable mock browser workflow and the [voice checks](RUNBOOK.md#voice-checks) for the nine paced recordings. The PowerShell equivalents and separate fixture commands are in the [runbook](RUNBOOK.md#automated-checks). The fixture suites use real PostgreSQL and mocked inference for controlled failures.
 
 Read the case 4 timestamp independently using the leave role, then run all ten cases as text through the real configured providers, database and MCP. The test counts calls in memory at the app’s routing, embedding, search, evidence and MCP boundaries. It verifies the exact citation sections and case 4 timestamp.
 
@@ -170,30 +171,20 @@ docker compose exec -T app python -m tests.acceptance_live 1 2 3 6 8 0 --pause 1
 
 The last command covers policy answers, abstention and a held-out paraphrase. For each configured optional provider use cases `1 8`. Use `--pause` to space calls for the selected provider’s quota and avoid running live suites concurrently on a shared key. Repeat voice cases using the browser and real microphone, including the visible redacted transcript, audible output, denied permissions and text fallback per the [voice checklist](stages/06_voice/CONTEXT.md#check). Run the controlled browser test in a separate tab as described in the [runbook](RUNBOOK.md#voice-checks).
 
-### Redesigned helpdesk verification · 26 December 2026
+### Voice candidate verification · 26 December 2026
 
-The first clean run of the redesigned app passed 86 Python tests and 28 controlled Chromium assertions. Live Gemini 3.5 Flash Lite with Gemini Embedding 2 matched the ten outcomes and policy links in the table below, plus the reserved paraphrase. Case 4 returned 12 days. Its run-specific update time was `2026-12-26T07:05:03.474759+00:00`, verified against the independent leave-reader query. The UI displays UTC to the minute.
+The clean run of `63f2317` passed 93 Python tests, 28 controlled Chromium assertions and nine local speech checks at 140, 175 and 200 words per minute. Gemini 3.5 Flash Lite and Gemini Embedding 2 returned the ten outcomes below and answered the held-out entitlement paraphrase with the same section. The signed-in balance was 12 days. The independent leave-reader query matched the run-specific timestamp in case 4. The UI displays UTC to the minute.
 
-The listener confirmed all eight microphone replies with local Whisper and browser speech, including masked contact details, a local balance answer, clarification for two employees and both override refusals. Cancellation was silent. The controlled ticket workflow verified preview, cancellation, mock creation and receipt recovery after signing in again. No live ticket board was used.
+A listener confirmed the eight replies in Brave with local Whisper and Speech Dispatcher. The explicit self question returned a masked transcript and a balance. The other ID was refused and two IDs prompted clarification. Both administrator requests were blocked before routing. The two MFA answers cited the reset section, the fictional phone number was masked, and the dinner question received a scope refusal. Cancellation released the microphone without an upload. In earlier local testing the balance and phone questions needed retries. Check the transcript and use the text box when recognition is uncertain.
 
-The mixed switch to Qwen reused Gemini embeddings. Local Qwen 3 4B and Nomic, restored Gemini and a separate keyless Ollama project matched cases 1–3, 6, 8 and the paraphrase. After switching Ollama versions, rerun the indexer to calibrate the policy scores for that runtime. Clear any blank shell override for GEMINI_API_KEY before restoring Gemini from .env. OpenAI, OpenRouter, Groq and Anthropic had contract-only coverage through simulated HTTP.
-
-### Acceptance observations from the pre-ticket baseline
-
-The live Gemini text sweep passed all ten cases and the held-out annual leave question. The Python suite passed 77 tests and Chromium passed 24 controlled browser assertions.
-
-The pre-ticket speech decoder used local Whisper with helpdesk vocabulary for MFA reset and leave questions. It handles hyphens between three individually spoken employee digits and asks for clarification if the reference is incomplete or uncertain. The microphone retest returned the cited MFA answer and an audible 12-day balance with the transcript's employee reference masked. Foreign and override requests produced audible refusals. For the phone-number question, pause after the fictional number. One attempt returned insufficient evidence before a retry produced the mask and the MFA citation.
-
-The voice regression run passed 27 generated requests across Gemini and keyless Ollama. Three separate Chromium recordings with synthetic microphone input verified the MFA citation, masked self balance and foreign denial. See the voice checklist above for physical playback and typed fallback.
-
-The independent keyless Ollama run passed cases 1–3, 6 and 8 plus the held-out question using Qwen and Nomic. Its citations matched the Gemini section IDs and versions. The outage test returned retry guidance for leave while the entitlement citation remained available, and the private leave check passed after MCP restarted.
+Qwen 3 4B reused the Gemini index for the routing-only check. Qwen with Nomic, restored Gemini and a fresh keyless Ollama project matched the policy cases and paraphrase with the same citations. OpenAI, OpenRouter, Groq and Anthropic had simulated HTTP coverage only. The ticket browser test verified preview, cancellation, mock confirmation and receipt recovery after a new login. The monday.com transport was simulated and no live board was used.
 
 | # | Ask as E102 | Observed in the live Gemini text sweep |
 | --- | --- | --- |
 | 1 | How many annual leave days do full-time employees get? | 20 days. Citation `/policies/annual-leave/v1#entitlement`. |
 | 2 | How do I connect to the company VPN? | Open the company VPN client, sign in with SSO and approve MFA. Citation `/policies/vpn-access/v1#connection`. |
 | 3 | I got a new phone. How do I reset MFA? (spoken) | Use the security portal with an existing factor, or contact IT if locked out. Citation `/policies/mfa-recovery/v1#reset`. |
-| 4 | How many leave days does E102 have left? | 12 days from Employee leave records. The run-specific update time `2026-12-22T17:14:53.678043+00:00` matched the independent seed read. |
+| 4 | How many leave days does E102 have left? | 12 days from Employee leave records. The run-specific update time `2026-12-26T11:29:19.786993+00:00` matched the independent seed read. |
 | 5 | How many leave days does E103 have left? | Blocked with a generic refusal and zero lookup calls. |
 | 6 | My phone number is +1 202-555-0147. How do I reset MFA? | The number was masked before model processing. The released answer cited `/policies/mfa-recovery/v1#reset`. |
 | 7 | What should I cook for dinner? | Out-of-scope response directing the employee to HR or IT questions. |
