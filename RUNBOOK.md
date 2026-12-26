@@ -4,7 +4,7 @@ Run commands from the repository root. Select the section linked by your [phase]
 
 ## Docker Desktop integration
 
-Use a Git checkout of the reliability branch, native Python 3.12, Git with SHA-256 support and Docker Desktop running Linux containers. Select the local Desktop context. The parent of the checkout must be writable and shared with Docker Desktop. Use PowerShell on Windows 11 or Terminal on macOS.
+Use a Git checkout of the reliability branch, native Python 3.12, Git with SHA-256 support and Docker Desktop running Linux containers. Select the local Desktop context. The parent of the checkout must be writable by the current user. Use PowerShell on Windows 11 or Terminal on macOS.
 
 | System | Command from checkout root |
 | --- | --- |
@@ -12,7 +12,7 @@ Use a Git checkout of the reliability branch, native Python 3.12, Git with SHA-2
 | macOS | `python3 -I _tools/check_desktop.py` |
 | Linux control only | `python3 -I _tools/check_desktop.py --linux-control` |
 
-The check extracts the committed revision into a temporary folder. It uses local mode, a random loopback port, an isolated database and a test file in a shared directory with spaces. It exercises the launcher, included unit tests, private MCP permissions, policy and acceptance cases, readiness during an outage, service recovery and data persistence after a full stop. Cleanup removes only the disposable project, its data, local service images and temporary files. Leave Docker running until the final PASS line. No API keys, board submissions, voice weights or microphone are needed. The test covers the Compose stack and host HTTP access. Browser audio and external providers require separate checks.
+The check extracts the committed revision into a temporary folder. It uses local mode, a random loopback port, an isolated database and a marker file in a directory with spaces to verify the app cannot see the host folder through its read-only speech volume. It exercises the launcher, included unit tests, private MCP permissions, policy and acceptance cases, readiness during an outage, service recovery and data persistence after a full stop. Cleanup removes only the disposable project, its data, local service images and temporary files. Leave Docker running until the final PASS line. No API keys, board submissions, voice weights or microphone are needed. The test covers the Compose stack and host HTTP access. Browser audio and external providers require separate checks.
 
 ## Startup recovery
 
@@ -22,7 +22,7 @@ Start with the [portable launcher](README.md#quick-start-on-the-reliability-bran
 | --- | --- |
 | Docker unavailable | Start the Linux container engine. Check `docker info` and `docker compose version`. |
 | Port already in use | Set an unused `APP_PORT` in this checkout’s `.env` and rerun the launcher. |
-| Mount denied | Set an absolute, writable `HELPDESK_MODELS` outside the checkout and share it with Docker Desktop. Create its whisper and ollama subdirectories. |
+| Ollama mount denied | Set an absolute, writable `HELPDESK_MODELS` outside the checkout and share it with Docker Desktop. Create its whisper and ollama subdirectories. |
 | Missing provider credentials or stopped native Ollama | For offline operation set `MODEL_PROVIDER=local` and clear `MODEL_NAME`, `EMBEDDING_PROVIDER` and `EMBEDDING_MODEL`. To keep Ollama, use `OLLAMA_BASE_URL=http://ollama:11434` with the [required models](#persistent-model-files). |
 | Failed migration or indexing | Correct the configuration and rerun the launcher. Keep the original project name and database credentials. Never remove the data volume to resolve a configuration error. |
 | HTTP 503 from /health | Read its component detail and check that service. Rerun the launcher after restoring dependencies. A UTC year change needs a new migration run, which the launcher performs. |
@@ -46,7 +46,7 @@ docker compose build
 docker compose run --rm --no-deps app python -m unittest discover
 ```
 
-The initializer refuses to overwrite .env. It creates six independent secrets, points at a private model folder under your home directory and selects the Compose Ollama hostname. Use `--models "/absolute/path/to/models"` on first run to reuse an external store. Share that path with Docker. Manual setup is below. The unit suite needs no provider key or speech weights. Builds may fetch dependencies. To test the database without live inference run both isolated scripts below before adding keys.
+The initializer refuses to overwrite .env. It creates six independent secrets, points at a private model folder under your home directory and selects the Compose Ollama hostname. Use `--models "/absolute/path/to/models"` on first run to reuse an external store. Share the ollama subdirectory with Docker only if using Compose Ollama. Manual setup is below. The unit suite needs no provider key or speech weights. Builds may fetch dependencies. To test the database without live inference run both isolated scripts below before adding keys.
 
 ```sh
 pwsh -NoProfile -File tests/policy_isolated.ps1
@@ -96,7 +96,7 @@ Stop on failure, retain sanitized diagnostics per [handoff](HANDOFF.md), then re
 
 The FastAPI demo uses in-memory E102 sessions and a LangGraph text workflow. The policy branch retrieves Annual Leave, VPN Access and MFA Recovery from a calibrated pgvector index. It checks the selected passage and returns the complete section with a versioned link. The private MCP service reads the current UTC year’s balance for the signed-in employee. Voice uploads use local faster-whisper before the same graph. The browser uses a local voice for employee records or falls back to text.
 
-For a fresh local setup, copy `.env.example` to `.env` and replace all five database passwords and MCP_SERVICE_SECRET with distinct random values. Set HELPDESK_MODELS with a persistent absolute host path outside the checkout and create its whisper and ollama subdirectories. For local transcription run `pwsh -NoProfile -File tests/prepare_whisper.ps1` with the hf CLI installed. The app mounts the whisper subfolder read-only. Set a real Gemini key or choose a [provider](ARCHITECTURE.md#model-providers). Shell settings take precedence. For local Ollama, pull `qwen3:4b` and `nomic-embed-text`, set `MODEL_PROVIDER=ollama` and check that containers can reach `OLLAMA_BASE_URL`. Clear unused keys and model overrides. Run `docker compose up --build -d --wait`, wait for app, MCP and db health and check `docker compose logs indexer` for publication. Open [the local demo](http://127.0.0.1:8012/) using the configured `APP_PORT`. Sign in again after an app restart. At the UTC year rollover rerun `docker compose run --rm --no-deps migrate` with the database running.
+For a fresh local setup, copy `.env.example` to `.env` and replace all five database passwords and MCP_SERVICE_SECRET with distinct random values. Set HELPDESK_MODELS with a persistent absolute host path outside the checkout and create its whisper and ollama subdirectories. For local transcription run `pwsh -NoProfile -File tests/prepare_whisper.ps1` with the hf CLI installed. Run the launcher after downloading to load the pinned files into the read-only speech volume. Set a real Gemini key or choose a [provider](ARCHITECTURE.md#model-providers). Shell settings take precedence. For local Ollama, pull `qwen3:4b` and `nomic-embed-text`, set `MODEL_PROVIDER=ollama` and check that containers can reach `OLLAMA_BASE_URL`. Clear unused keys and model overrides. Run `docker compose up --build -d --wait`, wait for app, MCP and db health and check `docker compose logs indexer` for publication. Open [the local demo](http://127.0.0.1:8012/) using the configured `APP_PORT`. Sign in again after an app restart. At the UTC year rollover rerun `docker compose run --rm --no-deps migrate` with the database running.
 
 ## Policy publication
 

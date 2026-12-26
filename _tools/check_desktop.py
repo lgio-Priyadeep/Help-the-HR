@@ -67,10 +67,16 @@ def verify(folder, models, port):
         sys.exit("Archive contains a private configuration.")
     marker = models / "whisper" / "desktop-check.txt"
     marker.parent.mkdir(parents=True)
-    marker.write_text("shared", encoding="utf-8")
+    marker.write_text("host only", encoding="utf-8")
     try:
         launch("--models", str(models), "--port", str(port))
-        execute("app", "-c", "from pathlib import Path; assert Path('/speech/desktop-check.txt').read_text() == 'shared'")
+        app_id = compose("ps", "-q", "app", capture=True)
+        mounts = json.loads(run("docker", "inspect", "--format", "{{json .Mounts}}", app_id, capture=True))
+        speech = [m for m in mounts if m["Destination"] == "/speech"]
+        if len(speech) != 1 or speech[0]["Type"] != "volume" or speech[0]["RW"]:
+            sys.exit("Expected a read-only Docker volume for speech.")
+        execute("app", "-c", "from pathlib import Path; assert not Path('/speech/desktop-check.txt').exists()")
+        print("Speech volume is read-only and isolated from host files.", flush=True)
         execute("app", "-m", "unittest", "discover")
         execute("app", "-m", "tests.live")
         execute("mcp", "-m", "tests.private_live")

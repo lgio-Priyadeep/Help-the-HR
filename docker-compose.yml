@@ -73,6 +73,14 @@ services:
       timeout: 5s
       retries: 6
 
+  speech-import:
+    profiles: ["import-speech"]
+    image: python:3.12-slim
+    network_mode: none
+    volumes:
+      - speech:/speech
+    working_dir: /speech
+
   app:
     build: .
     depends_on:
@@ -81,8 +89,8 @@ services:
       mcp:
         condition: service_healthy
     volumes:
-      - type: bind
-        source: ${HELPDESK_MODELS:?Run start.py or set HELPDESK_MODELS}/whisper
+      - type: volume
+        source: speech
         target: /speech
         read_only: true
     ports:
@@ -101,4 +109,5 @@ services:
       retries: 5
 
 volumes:
+  speech:
   data:

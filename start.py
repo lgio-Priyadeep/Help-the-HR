@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 from urllib.request import Request, build_opener, HTTPCookieProcessor, ProxyHandler
 
 ROOT = Path(__file__).resolve().parent
@@ -19,11 +20,59 @@ def clean_environment():
             if k not in keys and not k.startswith("COMPOSE_")}
 
 
+def command(*args):
+    return ["docker", "compose", "--env-file", ".env", "-f", "docker-compose.yml", *args]
+
+
 def compose(*args, capture=False):
-    result = subprocess.run(["docker", "compose", "--env-file", ".env", "-f", "docker-compose.yml", *args],
+    result = subprocess.run(command(*args),
                             cwd=ROOT, env=clean_environment(), check=True, encoding="utf-8",
                             stdout=subprocess.PIPE if capture else None)
     return result.stdout
+
+
+# Systran/faster-whisper-small.en at d1d751a5f8271d482d14ca55d9e2deeebbae577f
+WHISPER = {
+    "config.json": "666a9605530ac1f61fa8177f3702b4dacec9966749e42610839fcc32661d5fae",
+    "tokenizer.json": "929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df",
+    "vocabulary.txt": "ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf",
+    "model.bin": "62b2a45b05ee59acb4a5341b33ee35e041395d378d418a18acfe4c9e768ee37a",
+}
+
+
+def prepare_voice(folder):
+    # The app sees only a read-only volume. Never hand Docker a host speech path.
+    checks = "\n".join(f"{digest}  {name}" for name, digest in WHISPER.items())
+    verify = f"printf '%s\\n' '{checks}' | sha256sum --check --status"
+    if compose("exec", "-T", "app", "sh", "-c",
+               f"if cd /speech/small.en 2>/dev/null && {verify}; then echo ready; fi",
+               capture=True).strip() == "ready":
+        print("Verified cached Whisper model.")
+        return
+    if not all((folder / name).is_file() and not (folder / name).is_symlink() for name in WHISPER):
+        print("Text mode available. For voice, install the pinned Whisper files in", folder)
+        return
+    # Validate in a staging directory before making the model visible to the app.
+    script = f"""set -eu
+stage=$(mktemp -d /speech/.import.XXXXXXXX)
+trap 'rm -rf "$stage"' EXIT
+cd "$stage"
+tar -xf -
+{verify}
+chmod 755 .
+chmod 644 *
+cd /speech
+rm -rf small.en
+mv "$stage" small.en
+"""
+    args = command("run", "--rm", "--no-deps", "-T", "speech-import", "sh", "-c", script)
+    with subprocess.Popen(args, cwd=ROOT, env=clean_environment(), stdin=subprocess.PIPE) as proc:
+        with proc.stdin, tarfile.open(fileobj=proc.stdin, mode="w|") as archive:
+            for name in WHISPER:
+                archive.add(folder / name, arcname=name, recursive=False)
+    if proc.returncode:
+        raise subprocess.CalledProcessError(proc.returncode, "speech-import")
+    print("Imported and verified the pinned Whisper model.")
 
 
 def check(url, local):
@@ -73,7 +122,7 @@ def main():
         return
 
     # Parse in memory only. Expanded configuration contains secrets.
-    config = json.loads(compose("config", "--format", "json", capture=True))
+    config = json.loads(compose("--profile", "local-models", "config", "--format", "json", capture=True))
     app = config["services"]["app"]
     settings = app["environment"]
     provider = settings["MODEL_PROVIDER"]
@@ -93,9 +142,11 @@ def main():
     compose("up", "--build", "-d", "--wait", "--wait-timeout", "240")
     url = "http://127.0.0.1:" + str(app["ports"][0]["published"])
     check(url, provider == "local")
-    voice = Path(app["volumes"][0]["source"]) / "small.en"
-    if not all((voice / f).is_file() for f in ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt")):
-        print("Text mode available. For voice, install Whisper files in", voice)
+    root = Path(config["services"]["ollama"]["volumes"][0]["source"]).parent
+    try:
+        prepare_voice(root / "whisper" / "small.en")
+    except (OSError, subprocess.CalledProcessError, tarfile.TarError):
+        print("Voice setup failed. Check the four pinned Whisper files. Typed questions are available.")
     print("Open", url + "/")
 
 

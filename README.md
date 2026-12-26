@@ -4,7 +4,7 @@ A local HR and IT helpdesk for a synthetic employee. It answers supported policy
 
 ## Quick start on the reliability branch
 
-Use Python 3.12 and Docker with a running Linux engine and the Compose plugin. On Windows and macOS use Docker Desktop with access to your home directory. On Linux start Docker Engine and confirm your account can run Docker. The first build needs internet access for images and Python packages.
+Use Python 3.12 and Docker with a running Linux engine and the Compose plugin. On Windows and macOS use Docker Desktop in Linux container mode. On Linux start Docker Engine and confirm your account can run Docker. The first build needs internet access for images and Python packages.
 
 Run from a fresh checkout of `reliability`. The launcher creates a private `.env` and a unique Compose project, builds the services and checks real answers through the loopback port.
 
@@ -89,7 +89,7 @@ python3 -c 'import hashlib,sys; f=open(sys.argv[1],"rb"); print(hashlib.file_dig
 
 Verify the printed SHA-256 equals `62b2a45b05ee59acb4a5341b33ee35e041395d378d418a18acfe4c9e768ee37a` before use.
 
-Compose mounts the Whisper files read-only at `/speech/small.en`. The first pass runs locally on CPU without a prompt. For some garbled leave balance questions the app retries the same audio locally with a short question opening. The opening supplies no employee ID. Conflicting readings trigger clarification. For your own balance you can also ask “How many leave days do I have left?” Silent recordings and empty transcripts return a microphone retry message before routing. An earlier decoder sometimes repeated its vocabulary in leave questions. Check the masked transcript and re-record or type your question if it differs from what you said.
+Run the launcher again after downloading. It streams only these four files to a project-specific Docker volume and checks their hashes against the pinned revision. Allow about 465 MiB for the Docker copy. The app reads the volume at `/speech/small.en` without direct access to the host folder. A verified cached copy is reused on restart. Typed questions remain available without the files. The optional Compose Ollama service still needs access to its own model directory. The first pass runs locally on CPU without a prompt. For some garbled leave balance questions the app retries the same audio locally with a short question opening. The opening supplies no employee ID. Conflicting readings trigger clarification. For your own balance you can also ask “How many leave days do I have left?” Silent recordings and empty transcripts return a microphone retry message before routing. An earlier decoder sometimes repeated its vocabulary in leave questions. Check the masked transcript and re-record or type your question if it differs from what you said.
 
 Select your microphone and confirm that the browser can play speech. Leave answers use an installed local English voice when available and stay readable as text otherwise. Use **Stop and ask** to submit your question or **Cancel recording** to discard it. See the [voice runbook](RUNBOOK.md#voice-checks) for the controlled browser test, Windows synthetic speech checks and Linux playback setup.
 
