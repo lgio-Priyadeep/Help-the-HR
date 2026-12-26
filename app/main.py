@@ -149,6 +149,8 @@ async def spoken(request: Request, response: Response):
 
     def run_spoken_question(text):
         require_same_session()
+        if text is None:  # Conflicting or unresolved spoken employee reference.
+            return run_question("", session[0])
         if not text.strip():
             raise HTTPException(422, "No speech detected. Check your microphone and record again, or type your question.")
         return run_question(text, session[0])

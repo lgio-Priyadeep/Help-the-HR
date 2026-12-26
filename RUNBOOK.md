@@ -134,6 +134,14 @@ For the full acceptance run, verify the selected provider and use `bash tests/le
 
 The app reads small.en from /speech/small.en. Use localhost with a microphone and browser speech synthesis. Typed questions work without a microphone or model. The server rejects uploads above 5 MiB or 30 decoded seconds and does not save recordings. Only the released answer is spoken. A local English voice is required for leave records.
 
+For a paced Linux speech regression, install the eSpeak NG shared library on the host and use the current app image with the mounted Whisper model. Run the following from the project root with the app running.
+
+```bash
+python3 tests/voice_paced.py generate | docker compose exec -T app python -m tests.voice_paced check
+```
+
+Expect self, blocked and clarify to pass at 140, 175 and 200 words per minute. The generator streams fictional en-US audio through the decoder and shared normalization. Results can vary with voice and library versions. This test does not check provider dispatch or audible playback.
+
 For the controlled UI test on other machines open the localhost demo in a disposable browser tab, inspect [the test script](tests/browser_ui.js), then run the full expression as a browser developer tools snippet. Expect `PASS 28 browser assertions`. Close that tab afterward. The Windows wrapper depends on the original machine's agent-browser launcher. Windows System.Speech fixtures require a Windows host.
 
 For physical checks, prepare Whisper with the hf CLI and PowerShell helper, publish the index, and verify that typed MFA and leave requests return their sources. In the browser, select a physical microphone and verify the output device and an installed local English voice. Sign in and start with [case 3](TASKS.md) to confirm capture, citation and audible output. Use **Stop and ask** to submit or **Cancel recording** to discard. Verify cancellation releases the microphone without an upload, and deny the site microphone permission once to verify typed fallback. Restore permission, then run the remaining [Phase 06 checks](stages/06_voice/CONTEXT.md#check), using the synthetic phone number from the case list. Record observations without saving audio, raw transcripts or request bodies.

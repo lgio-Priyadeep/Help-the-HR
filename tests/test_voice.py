@@ -238,13 +238,50 @@ class VoiceChecks(MatrixFixture, unittest.TestCase):
         self.provider.route.assert_not_called()
         self.lookup.assert_not_called()
 
-    def whisper_output(self, text):
+    def whisper_output(self, text, *retries):
         # Exercise the decoder settings and transcript formatting, with no weights.
         with patch("faster_whisper.vad.get_speech_timestamps", return_value=[{"start": 0, "end": 16000}]), patch("app.voice._model") as model:
-            model.transcribe.return_value = ([SimpleNamespace(text=text)], None)
+            model.transcribe.side_effect = [([SimpleNamespace(text=t)], None) for t in (text, *retries)]
             self.stt.side_effect = transcribe
             result = self.send().json()
             return result, model.transcribe.call_args.kwargs
+
+    def test_balance_retry_requires_independent_digits(self):
+        first = "How many leaves they've done, the one near or two have left."
+        check = "How many leave days does E102 have left?"
+        answer = "How many leave days does E1-0-2 have left?"
+        for evidence, retry, expected in (
+            (check, answer, "answered"),
+            (check.replace("102", "172"), answer, "clarify"),
+            (check, answer.replace("2", "3"), "clarify"),
+            (check, answer.replace("E1-0-2", "E102 and E103"), "clarify"),
+            (check, answer + " Employee IDs.", "clarify"),
+        ):
+            self.prepare("leave", None)
+            result, options = self.whisper_output(first, retry, evidence)
+            self.assertEqual(options["prefix"], "How many leave days does")
+            self.assertEqual(result["status"], expected)
+            self.assertEqual(self.lookup.call_count, int(expected == "answered"))
+            self.assertEqual(self.provider.route.call_count, int(expected == "answered"))
+            self.assertEqual(result["transcript"], "How many leave days does [employee] have left?"
+                             if expected == "answered" else "")
+
+    def test_balance_retry_never_changes_a_target(self):
+        first = "How many leave they've done the 103 have left?"
+        for subject, expected in (("E103", "blocked"), ("E102", "clarify"),
+                                  ("103", "clarify"), ("E10", "clarify"), ("I", "clarify")):
+            result, _ = self.whisper_output(first, f"How many leave days does {subject} have left?")
+            self.assertEqual(result["status"], expected)
+            self.assertFalse(result["transcript"])
+        self.provider.route.assert_not_called()
+        self.lookup.assert_not_called()
+
+    def test_balance_retry_requires_leave_evidence(self):
+        first = "How many league games done E1 0 2 have left?"
+        result, _ = self.whisper_output(first, first)
+        self.assertEqual(result["status"], "clarify")
+        self.provider.route.assert_not_called()
+        self.lookup.assert_not_called()
 
     def test_decoder_does_not_supply_missing_actions(self):
         self.prepare("policy", "mfa-recovery")

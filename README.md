@@ -65,7 +65,7 @@ hf download Systran/faster-whisper-small.en config.json model.bin tokenizer.json
 printf '%s  %s\n' 62b2a45b05ee59acb4a5341b33ee35e041395d378d418a18acfe4c9e768ee37a "$speech_model/model.bin" | sha256sum -c -
 ```
 
-Compose mounts the Whisper files read-only at `/speech/small.en`. The app transcribes on the local CPU without a vocabulary prompt. Silent recordings and empty transcripts return a microphone retry message before routing. An earlier decoder sometimes repeated its vocabulary in leave questions. Check the masked transcript and re-record or type your question if it differs from what you said.
+Compose mounts the Whisper files read-only at `/speech/small.en`. The first pass runs locally on CPU without a prompt. For some garbled leave balance questions the app retries the same audio locally with a short question opening. The opening supplies no employee ID. Conflicting readings trigger clarification. For your own balance you can also ask “How many leave days do I have left?” Silent recordings and empty transcripts return a microphone retry message before routing. An earlier decoder sometimes repeated its vocabulary in leave questions. Check the masked transcript and re-record or type your question if it differs from what you said.
 
 Select your microphone and confirm that the browser can play speech. Leave answers use an installed local English voice when available and stay readable as text otherwise. Use **Stop and ask** to submit your question or **Cancel recording** to discard it. See the [voice runbook](RUNBOOK.md#voice-checks) for the controlled browser test, Windows synthetic speech checks and Linux playback setup.
 

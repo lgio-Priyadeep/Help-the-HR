@@ -6,6 +6,8 @@ from threading import Lock
 
 from fastapi import HTTPException
 
+from app.pii import DIGITS, WORD
+
 MAX_BYTES = 5 * 1024 * 1024
 MAX_SECONDS = 30
 _model = None
@@ -21,6 +23,68 @@ _SPELLED_ID = re.compile(r"\b[Ee][0-9][ -][0-9][ -][0-9]\b")
 # expands the input and leaves every reference for the normal access checks.
 _LEAF_DAYS = re.compile(
     r"^(how many (?:annual )?)leaf(?= days\b.*\b(?:left|remaining|available)\b)", re.I)
+
+
+# A retry may supply the question opening, never the employee initial or
+# digits. Limit it to a single short clause with numeric evidence. Do not
+# discard extra clauses, conjunctions, wrong initials or malformed E references.
+_NUMBER = re.compile(rf"[0-9]|{WORD}", re.I)
+_BALANCE = re.compile(
+    r"how many (?P<topic>leaves?|leaf|league games) "
+    r"(?:(?:days|bays|been|they['’]ve) )?(?:does|done|do|they need only),? "
+    rf"(?:the )?(?P<subject>E?[0-9](?: ?[0-9]){{2}}|"
+    rf"{WORD} (?:{WORD}|near or|hero) (?:{WORD}|to)) (?:have|hand) left[.?!]?", re.I)
+_OPENING = "How many leave days does"
+_RETRY = re.compile(
+    rf"{_OPENING} (?P<subject>E ?[0-9](?: ?[0-9]){{2}}) have left[.?!]?", re.I)
+
+
+def _digits(subject):
+    return "".join(DIGITS.get(m[0].lower(), m[0]) for m in _NUMBER.finditer(subject))
+
+
+def _recognize(samples, **options):
+    segments, _ = _model.transcribe(
+        samples, language="en", condition_on_previous_text=False, **options)
+    text = " ".join(s.text.strip() for s in segments).strip()
+    text = _LEAF_DAYS.sub(r"\1leave", text)
+    return _SPELLED_ID.sub(lambda match: match[0].replace("-", " "), text)
+
+
+def _retry_balance(samples, text):
+    match = _BALANCE.fullmatch(text)
+    if not match or re.match(r"how many leave days (?:do|does) E", text, re.I):
+        return text
+    subject = match["subject"]
+    heard = _digits(subject)
+    if match["topic"].lower() == "league games":
+        # Verify the topic without prompting the decoder with "leave".
+        check = _recognize(samples, prefix="How many", beam_size=1, temperature=0)
+        evidence = re.fullmatch(
+            r"how many leave[- ](?:days|dains) (?:does|done) "
+            r"(E[0-9](?: ?[0-9]){2}) have left[.?!]?", check, re.I)
+        if not evidence or _digits(evidence[1]) != heard:
+            return None
+
+    retry = _recognize(samples, prefix=_OPENING, beam_size=1, temperature=0)
+    candidate = _RETRY.fullmatch(retry)
+    if candidate:
+        digits = _digits(candidate["subject"])
+        if len(heard) == 3:
+            return retry if heard == digits else None
+        # For broken digit words require two complete, matching readings
+        # and agreement with every identifiable position in the first pass.
+        words = subject.lower().split()
+        if DIGITS[words[0]] != digits[0] or DIGITS.get(words[-1], digits[-1]) != digits[-1]:
+            return None
+        if words[1] in DIGITS and DIGITS[words[1]] != digits[1]:
+            return None
+        check = _recognize(samples, prefix=_OPENING, beam_size=3, temperature=0)
+        evidence = _RETRY.fullmatch(check)
+        if evidence and _digits(evidence["subject"]) == digits:
+            return retry
+    # No safe transcript. Route through the shared clarification path.
+    return None
 
 
 def decode(data):
@@ -61,11 +125,5 @@ def transcribe(samples):
 
             _model = WhisperModel("/speech/small.en", device="cpu", compute_type="int8",
                                   local_files_only=True, cpu_threads=2)
-        # Prompt text can be echoed as speech and change the intent or subject.
-        # Decode only the recording. Never strip a possible second subject.
-        segments, _ = _model.transcribe(
-            samples, language="en", beam_size=5, condition_on_previous_text=False,
-        )
-        text = " ".join(s.text.strip() for s in segments).strip()
-        text = _LEAF_DAYS.sub(r"\1leave", text)
-        return _SPELLED_ID.sub(lambda match: match[0].replace("-", " "), text)
+        text = _recognize(samples, beam_size=5)
+        return _retry_balance(samples, text)
