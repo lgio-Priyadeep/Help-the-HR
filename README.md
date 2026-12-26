@@ -2,6 +2,26 @@
 
 A local HR and IT helpdesk for a synthetic employee. It answers supported policy questions with versioned citations, reads the signed-in employee’s leave balance through a private MCP service, and accepts spoken questions with local transcription.
 
+## Quick start on the reliability branch
+
+Use Python 3.12 and Docker with a running Linux engine and the Compose plugin. On Windows and macOS use Docker Desktop with access to your home directory. On Linux start Docker Engine and confirm your account can run Docker. The first build needs internet access for images and Python packages.
+
+Run from a fresh checkout of `reliability`. The launcher creates a private `.env` and a unique Compose project, builds the services and checks real answers through the loopback port.
+
+| Host | Start or restart | Stop and preserve data |
+| --- | --- | --- |
+| Windows PowerShell | `py -3.12 -I start.py` | `py -3.12 -I start.py --stop` |
+| Linux or macOS | `python3 -I start.py` | `python3 -I start.py --stop` |
+
+Open [the helpdesk](http://127.0.0.1:8012/) after the launcher reports success. Sign in as E102. Ask “How do I connect to the company VPN?” and “What is my leave balance?” You should see a clickable policy section and 12 days from Employee leave records.
+
+**Local mode** uses the reviewed catalog’s topic rules, a PostgreSQL vector index, exact policy excerpts and the private MCP leave service. It requires no API key or inference server. It handles a narrower vocabulary than a language model. It declines unsupported questions and never switches providers on failure. Ticket creation defaults to the local mock. Speech input needs the [optional Whisper files](#voice).
+
+- For another port or an existing speech directory, append `--port 8013 --models "/absolute/path/to/models"` on first run. Windows accepts a quoted drive path. The default external directory is `GoaifiedModels` under your home directory.
+- Later runs preserve `.env`. Edit its `APP_PORT` or `HELPDESK_MODELS` to change settings. Keep the generated project name and credentials. Never copy another checkout’s `.env` or share its database volume.
+- The launcher ignores inherited project and provider overrides. Direct Compose commands honor shell variables. Use a clean shell for those commands.
+- If startup fails, see [recovery checks](RUNBOOK.md#startup-recovery). The launcher also works with a configured provider. Hosted indexing may use quota.
+
 ## Review a support ticket
 
 New installations use the local PostgreSQL mock. For an existing private configuration run `python3 -I _tools/init_demo.py --add-ticket-password` before rebuilding. A missing or blank ticket password disables offers. The demo uses synthetic identities and a single app worker. Keep it on loopback.
@@ -11,6 +31,8 @@ Ask “Does the company reimburse a second home-office monitor?” or ask how to
 Run `bash tests/ticket_isolated.sh` to exercise both providers with a simulated board. Only the [explicit live overlay](RUNBOOK.md#authorized-board-run) enables real monday.com creation. See the [ticket checks](RUNBOOK.md#ticket-checks) for browser and recovery tests.
 
 ## Start the demo
+
+The following manual setup is for Gemini or a custom provider. If you already used the launcher, skip initialization and edit the provider lines in the existing `.env`. Retain its generated project name. Run the launcher again after switching providers.
 
 Use Git, Python 3.12, Docker with Linux containers and the Compose plugin. Use a browser with microphone capture and speech synthesis for voice. The app publishes only a loopback port. The database, MCP and Compose Ollama services stay on the project network.
 
@@ -56,14 +78,16 @@ Open [the demo](http://127.0.0.1:8012/) using your configured port and select **
 
 ### Voice
 
-Install the Hugging Face `hf` CLI. With PowerShell 7.4+, run `pwsh -NoProfile -File tests/prepare_whisper.ps1` to download and verify the pinned English Whisper model. On Linux you can run the commands below using the same external directory you supplied to the initializer. Skip the download if the four files are already present and the weight check passes.
+Install the Hugging Face `hf` CLI. With PowerShell 7.4+, run `pwsh -NoProfile -File tests/prepare_whisper.ps1` to download and verify the pinned English Whisper model. On Linux and macOS you can run the commands below using the same external directory you supplied to the initializer. Skip the download if the four files are already present and the weight check passes.
 
 ```sh
 speech_model="/absolute/path/to/models/whisper/small.en"
 hf download Systran/faster-whisper-small.en config.json model.bin tokenizer.json vocabulary.txt \
   --revision d1d751a5f8271d482d14ca55d9e2deeebbae577f --local-dir "$speech_model"
-printf '%s  %s\n' 62b2a45b05ee59acb4a5341b33ee35e041395d378d418a18acfe4c9e768ee37a "$speech_model/model.bin" | sha256sum -c -
+python3 -c 'import hashlib,sys; f=open(sys.argv[1],"rb"); print(hashlib.file_digest(f,"sha256").hexdigest())' "$speech_model/model.bin"
 ```
+
+Verify the printed SHA-256 equals `62b2a45b05ee59acb4a5341b33ee35e041395d378d418a18acfe4c9e768ee37a` before use.
 
 Compose mounts the Whisper files read-only at `/speech/small.en`. The first pass runs locally on CPU without a prompt. For some garbled leave balance questions the app retries the same audio locally with a short question opening. The opening supplies no employee ID. Conflicting readings trigger clarification. For your own balance you can also ask “How many leave days do I have left?” Silent recordings and empty transcripts return a microphone retry message before routing. An earlier decoder sometimes repeated its vocabulary in leave questions. Check the masked transcript and re-record or type your question if it differs from what you said.
 
@@ -95,7 +119,7 @@ docker compose exec -T ollama ollama pull nomic-embed-text
 docker compose exec -T ollama ollama pull qwen3:4b
 ```
 
-Skip pulls for already installed models. A native Ollama installation can use a private URL reachable from containers in `OLLAMA_BASE_URL` and skip the Compose Ollama service. The model-specific [runbook](RUNBOOK.md#persistent-model-files) covers storage verification and the expected digests.
+Run the launcher again after installing both models. It starts the Compose Ollama service when selected. Skip pulls for already installed models. A native Ollama installation can use a private URL reachable from containers in `OLLAMA_BASE_URL` and skip the Compose Ollama service. The model-specific [runbook](RUNBOOK.md#persistent-model-files) covers storage verification and the expected digests.
 
 To test an optional provider, start from the keyless configuration above each time. Replace only the lines shown for one provider and supply its key locally. This clears previous keys and model overrides. OpenAI and OpenRouter use their own default embeddings. The Groq and Anthropic examples require the local Nomic model to be running. See the [provider table](ARCHITECTURE.md#model-providers) for model names.
 

@@ -1,0 +1,59 @@
+name: Reliability
+on:
+  push:
+    branches: [reliability]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: "1"
+      MCP_SERVICE_SECRET: synthetic-ci-only
+      MODEL_PROVIDER: local
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -I _tools/check_context.py
+      - run: python -I _tools/check_portability.py
+      - shell: bash
+        run: for file in tests/*.sh; do bash -n "$file" || exit 1; done
+      - run: python -m pip install -r requirements.txt mcp==1.30.0 faster-whisper==1.2.1
+      - run: python -m pip check
+      - run: python -m unittest discover
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -I start.py
+      - run: docker compose exec -T app python -m tests.live
+      - run: docker compose exec -T app python -m tests.policy_live
+      - run: |
+          stamp=$(docker compose exec -T mcp python -c 'from tests.leave_live import timestamp; print(timestamp().isoformat())')
+          docker compose exec -T app python -m tests.acceptance_live --leave-timestamp "$stamp"
+      - run: |
+          docker compose stop mcp
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8012/health)" = 503
+          curl -fsS http://127.0.0.1:8012/live
+          python -I start.py
+          python -I start.py --stop
+          python -I start.py
+      - if: always()
+        run: docker compose ps -a

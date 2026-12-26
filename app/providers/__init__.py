@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 
 import httpx
 
+from app.providers import local
+
 log = logging.getLogger(__name__)
 
 
@@ -95,18 +97,18 @@ class Providers:
     embedding_model: str
     settings: dict = field(repr=False)
 
-    def profile_model(self):
+    def profile_model(self, *, timeout=10):
         # Resolve mutable Ollama tags only on the policy path, never at login.
         if self.embedding_provider != "ollama":
             return self.embedding_model
         base = self.settings["ollama"].rstrip("/")
-        response = httpx.get(base + "/api/tags", timeout=10)
+        response = httpx.get(base + "/api/tags", timeout=timeout)
         response.raise_for_status()
         for item in response.json()["models"]:
             if item["name"] in (self.embedding_model, self.embedding_model + ":latest"):
                 # CPU kernels can change cosine scores across Ollama releases
                 # even when the model digest stays fixed. Recalibrate separately.
-                runtime = httpx.get(base + "/api/version", timeout=10).raise_for_status()
+                runtime = httpx.get(base + "/api/version", timeout=timeout).raise_for_status()
                 version = runtime.json()["version"]
                 if not isinstance(version, str) or not version.strip():
                     raise ValueError("Missing Ollama version")
@@ -130,7 +132,7 @@ class Providers:
             if name == "openrouter":
                 body["provider"] = {"require_parameters": True, "allow_fallbacks": False}
         response = httpx.post(base + path, headers=headers, json=body,
-                              timeout=420 if name == "ollama" else 30)
+                              timeout=httpx.Timeout(30, connect=4))
         response.raise_for_status()
         return response.json()
 
@@ -154,7 +156,8 @@ class Providers:
             payload = {
                 "model": self.model, "messages": messages,
                 "stream": False, "think": False, "format": schema,
-                "options": {"temperature": 0, "num_ctx": 2048},
+                "options": {"temperature": 0, "num_ctx": 2048,
+                            "num_predict": 24 if instruction == ROUTING else 160},
             }
             fields = ("message", "content")
         elif name == "anthropic":
@@ -183,10 +186,14 @@ class Providers:
             return None
 
     def route(self, text: str) -> dict:
+        if self.provider == "local":
+            return local.route(text)
         return self.structured(ROUTING, text, {"intent": {"type": "string",
             "enum": ["policy", "leave", "refusal", "clarification"]}})
 
     def select(self, text, passages):
+        if self.provider == "local":
+            return local.select(text, passages)
         # Constrain local decoding to complete excerpts. The app still verifies the pair.
         fields = {"chunk_id": {"type": "string"}, "quote": {"type": "string"}}
         if self.provider == "ollama":
@@ -197,6 +204,8 @@ class Providers:
 
     def embed(self, text, *, document=False):
         name, model = self.embedding_provider, self.embedding_model
+        if name == "local":
+            return local.embed(text, document)
         if name == "gemini":
             return self.post(name, f"/{model}:embedContent",
                 content={"parts": [{"text": text}]}, outputDimensionality=768)["embedding"]["values"]
@@ -216,8 +225,12 @@ def create_providers(env: Mapping[str, str] = os.environ) -> Providers:
         return env.get(name, "").strip()
 
     provider = setting("MODEL_PROVIDER") or "gemini"
+    if provider == "local":
+        if any(setting(k) for k in ("MODEL_NAME", "EMBEDDING_PROVIDER", "EMBEDDING_MODEL")):
+            raise ValueError("Clear model and embedding overrides for local mode")
+        return Providers("local", "rules-v1", "local", "topics-v1-" + local.catalog().digest, {})
     if provider not in MODELS:
-        raise ValueError(f"MODEL_PROVIDER must be one of {', '.join(MODELS)}")
+        raise ValueError(f"MODEL_PROVIDER must be local or one of {', '.join(MODELS)}")
     embedder = setting("EMBEDDING_PROVIDER") or provider
     if embedder not in EMBEDDERS:
         raise ValueError(f"Set EMBEDDING_PROVIDER to one of {', '.join(EMBEDDERS)}")

@@ -27,20 +27,24 @@ def applies(text, spec):
     return set(re.findall(r"\w+", text)) <= set((common + " " + spec["context"]).split())
 
 
+def publication(conn, catalog, providers, model):
+    row = conn.execute("""SELECT profile_id FROM embedding_profile
+        WHERE provider=%s AND model=%s AND dimensions=768""",
+        (providers.embedding_provider, model)).fetchone()
+    return (row[0], ready(conn, catalog, row[0])) if row else (None, None)
+
+
 def retrieve(connection, catalog, providers, text):
     model = providers.profile_model()
     with connection() as conn:
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-        row = conn.execute("""SELECT profile_id FROM embedding_profile
-            WHERE provider=%s AND model=%s AND dimensions=768""",
-            (providers.embedding_provider, model)).fetchone()
-        cutoff = ready(conn, catalog, row[0]) if row else None
+        profile, cutoff = publication(conn, catalog, providers, model)
         if cutoff is None:
             return None
         query = vector(providers.embed(text))
         if providers.profile_model() != model:
             return None
-        hits = rank(conn, catalog, row[0], query, cutoff)
+        hits = rank(conn, catalog, profile, query, cutoff)
         return {key: catalog.docs[key][-1] for key in hits}
 
 

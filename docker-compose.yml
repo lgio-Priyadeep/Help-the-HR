@@ -4,7 +4,7 @@ services:
     image: ollama/ollama
     volumes:
       - type: bind
-        source: ${HELPDESK_MODELS:-D:/Models/Goaified}/ollama
+        source: ${HELPDESK_MODELS:?Run start.py or set HELPDESK_MODELS}/ollama
         target: /root/.ollama/models
     healthcheck:
       test: ["CMD", "ollama", "list"]
@@ -76,11 +76,13 @@ services:
   app:
     build: .
     depends_on:
-      migrate:
+      indexer:
         condition: service_completed_successfully
+      mcp:
+        condition: service_healthy
     volumes:
       - type: bind
-        source: ${HELPDESK_MODELS:-D:/Models/Goaified}/whisper
+        source: ${HELPDESK_MODELS:?Run start.py or set HELPDESK_MODELS}/whisper
         target: /speech
         read_only: true
     ports:
@@ -92,9 +94,9 @@ services:
       TICKET_PROVIDER: mock
       <<: *models
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=7)"]
       interval: 10s
-      timeout: 5s
+      timeout: 9s
       start_period: 10s
       retries: 5
 

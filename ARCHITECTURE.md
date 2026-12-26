@@ -6,6 +6,8 @@ FastAPI serves a small browser UI and runs a Python LangGraph workflow. Docker C
 
 ## Model providers
 
+The reliability launcher explicitly selects `local` in new configurations. This offline adapter classifies with policy and leave rules. Each document gets its own topic dimension in a 768-element vector. Queries use manifest topic matches and a separate unknown dimension. The catalog digest versions the profile. The normal calibration, pgvector search, evidence checks and MCP authorization remain mandatory. It accepts no model overrides.
+
 Resolve the provider once at startup. The code defaults to `gemini` when `MODEL_PROVIDER` is unset. For a typical switch, set `MODEL_PROVIDER` and the selected provider’s key in `.env`, then run `docker compose up -d`. The SDK calls live in `app/providers/` behind a shared structured-output and embedding contract. Every adapter returns to the same graph, schema validation, guardrails, and MCP authorization.
 
 | `MODEL_PROVIDER` | Default routing and evidence model | Default embedding model | Setup |

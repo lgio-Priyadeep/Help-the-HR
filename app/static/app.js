@@ -128,8 +128,9 @@ function render(result, spoken) {
 async function send(path, body) {
   const request = clearResult();
   const spoken = path === "/voice";
-  pending = new AbortController();
+  const controller = pending = new AbortController();
   const signingIn = path === "/login";
+  const timer = setTimeout(() => controller.abort(), signingIn ? 15000 : spoken ? 120000 : 55000);
   if (!signingIn) setWaiting(true);
   output.textContent = signingIn ? "" : spoken ? "Transcribing and checking your question…" : "Checking your question…";
   function offerRetry() {
@@ -158,10 +159,13 @@ async function send(path, body) {
     }
   } catch {
     if (request === latest) {
-      output.textContent = "Couldn’t reach the helpdesk. Check your connection and try again.";
+      output.textContent = controller.signal.aborted
+        ? "The request timed out. Try again or check the helpdesk service."
+        : "Couldn’t reach the helpdesk. Check your connection and try again.";
       offerRetry();
     }
   } finally {
+    clearTimeout(timer);
     if (request === latest) {
       pending = undefined;
       setWaiting(false);

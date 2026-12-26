@@ -80,6 +80,9 @@ def check(client, case, catalog, providers, stamp):
         assert page.is_success and f'id="{anchor}"' in page.text and body in page.text
     else:
         assert not answer["sources"]
+    if providers.provider == "local":
+        # Local routing, embedding and selection never issue model HTTP requests.
+        wanted.pop("send:local", None)
     assert calls == wanted, (dict(wanted), dict(calls))
     if case == 6:
         assert "555" not in str(answer) and "0147" not in str(answer)

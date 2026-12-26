@@ -1,4 +1,5 @@
 """Private, stateless MCP service for current-year annual leave."""
+import asyncio
 import logging
 import os
 import re
@@ -55,11 +56,23 @@ def create_app():
     server.tool()(get_leave_balance)
     transport = server.streamable_http_app()
 
+    def database_ready():
+        with connection() as conn:
+            return conn.execute(
+                "SELECT 1 FROM leave_balance WHERE employee_id=%s AND leave_year=%s",
+                ("E102", datetime.now(timezone.utc).year)).fetchone() is not None
+
     async def authenticated(scope, receive, send):
         if scope["type"] == "http":
             headers = [v for k, v in scope["headers"] if k == b"authorization"]
             if len(headers) != 1 or not secrets.compare_digest(headers[0], expected):
                 return await Response(status_code=401)(scope, receive, send)
+            if scope["path"] == "/health":
+                try:
+                    available = await asyncio.to_thread(database_ready)
+                except psycopg.Error:
+                    available = False
+                return await Response(status_code=204 if available else 503)(scope, receive, send)
         await transport(scope, receive, send)
 
     return authenticated

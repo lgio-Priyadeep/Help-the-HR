@@ -49,7 +49,7 @@ if [[ ${1:-} == '--live' ]]; then
     compose exec -T mcp python -c 'import time, httpx
 for _ in range(30):
     try:
-        if httpx.get("http://app:8000/health", timeout=1).status_code == 200:
+        if httpx.get("http://app:8000/live", timeout=1).status_code == 200:
             break
     except httpx.HTTPError:
         pass

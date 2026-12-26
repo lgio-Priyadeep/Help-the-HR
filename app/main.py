@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from time import monotonic
 
+import httpx
 import psycopg
 from fastapi import Body, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -21,16 +22,20 @@ from app import voice, tickets
 from app.graph import Answer, build_graph
 from app.leave import make_lookup
 from app.providers import create_providers
-from app.policy import snapshot
+from app.catalog import Catalog
+from app.policy import publication, snapshot
 
 STATIC = Path(__file__).parent / "static"
 SESSION_SECONDS = 1800
+QUESTION_SECONDS = 45
 
 
 @asynccontextmanager
 async def lifespan(app):
     app.state.sessions = {}
-    app.state.graph = build_graph(create_providers(), policy_connection, make_lookup())
+    app.state.providers = create_providers()
+    app.state.catalog = Catalog()
+    app.state.graph = build_graph(app.state.providers, policy_connection, make_lookup())
     tickets.configured()
     app.state.ticket_slots = asyncio.Semaphore(128)
     with ThreadPoolExecutor(max_workers=8) as pool:
@@ -57,13 +62,35 @@ def policy_connection():
                            password=os.environ["APP_DB_PASSWORD"], connect_timeout=3)
 
 
+@app.get("/live")
+def live():
+    return {"status": "running"}
+
+
 @app.get("/health")
 def health():
+    providers = app.state.providers
+    stage = "Model service"
     try:
+        if providers.provider == "ollama":
+            url = providers.settings["ollama"].rstrip("/") + "/api/tags"
+            tags = httpx.get(url, timeout=1).raise_for_status().json()["models"]
+            if not any(m["name"] in (providers.model, providers.model + ":latest") for m in tags):
+                raise ValueError("Chat model missing")
+        model = providers.profile_model(timeout=1)
+        stage = "Policy database"
         with policy_connection() as conn:
-            conn.execute("SELECT 1 FROM policy_document LIMIT 1")
-    except psycopg.Error:
-        raise HTTPException(503, "Database unavailable") from None
+            conn.execute("SET LOCAL statement_timeout = 1500")
+            _, cutoff = publication(conn, app.state.catalog, providers, model)
+            if cutoff is None:
+                raise HTTPException(503, "Policy index unavailable. Run the indexer.")
+        stage = "Leave service"
+        headers = {"Authorization": "Bearer " + os.environ["MCP_SERVICE_SECRET"].strip()}
+        response = httpx.get("http://mcp:8001/health", headers=headers, timeout=2, trust_env=False)
+        if response.status_code != 204:
+            raise ValueError("MCP not ready")
+    except (httpx.HTTPError, psycopg.Error, ValueError, KeyError, TypeError):
+        raise HTTPException(503, stage + " unavailable") from None
     return {"status": "ready"}
 
 
@@ -129,10 +156,18 @@ def run_question(question, actor):
         return app.state.graph.invoke({"actor": actor, "question": question})
 
 
+async def bounded_question(callback, *args):
+    try:
+        async with asyncio.timeout(QUESTION_SECONDS):
+            return await run_in_threadpool(callback, *args)
+    except TimeoutError:
+        raise HTTPException(504, "The question timed out. Try again or check the model service.") from None
+
+
 @app.post("/ask")
 async def ask(request: Request, response: Response, body: Question) -> Answer:
     session = active_session(request)
-    result = await run_in_threadpool(run_question, body.question, session.actor)
+    result = await bounded_question(run_question, body.question, session.actor)
     finish(request, session, response, result)
     return result["answer"]
 
@@ -172,7 +207,7 @@ async def spoken(request: Request, response: Response):
         raise HTTPException(503, "Transcription unavailable. Please type your question.") from None
     finally:
         del samples
-    result = await run_in_threadpool(run_spoken_question, text)
+    result = await bounded_question(run_spoken_question, text)
     finish(request, session, response, result)
     # Only a normalized, successfully masked graph input may appear on screen.
     return {**result["answer"].model_dump(), "transcript": result.get("text", "")}
