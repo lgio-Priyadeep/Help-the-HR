@@ -4,7 +4,11 @@ active: "02"
 ---
 # Helpdesk build and submission — phase map
 
-**Resume [Phase 02 · Foundation](stages/02_foundation/CONTEXT.md).** Use the [handoff rules](stages/CONTEXT.md) for sign-off.
+**Submission is complete.** Continue maintenance on `reliability` only. Start with the [current handoff](HANDOFF.md). The audited code at `e2093e6` passed all four push jobs. Leave the submitted revision `bcd64b6` unchanged.
+
+## Historical build and evidence map
+
+**Resume [Phase 02 · Foundation](stages/02_foundation/CONTEXT.md) only for a fresh evidence review.** The phase pointer reflects the private evidence available in this worktree. No submission work is pending. See the [handoff rules](stages/CONTEXT.md) for sign-off.
 
 | Phase | Contract or reference | Purpose |
 | --- | --- | --- |

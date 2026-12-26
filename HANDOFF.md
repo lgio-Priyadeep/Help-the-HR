@@ -1,4 +1,24 @@
-# Helpdesk development handoff · 22 December 2026
+# Helpdesk reliability handoff · 27 December 2026
+
+**Submission is complete.** Work in `Help-the-HR-reliability` on `reliability`. Leave the sibling submitted worktree, its uncommitted files, database volumes and GitHub `main` at `bcd64b6` untouched. No resubmission, recording or live ticket creation is pending.
+
+## Resume here
+
+- Check `git status -sb` and `git rev-parse HEAD`. The audited application revision is `e2093e69e4c8789f3ca7458a06f18674404c86935e1ff2d68004414684b8dc4f` on GitHub.
+- The local app last passed sign-in, policy citation and private leave checks at http://127.0.0.1:8012/ with local rules, mock tickets and a verified Whisper model. Check `docker compose ps -a` and `/health` before assuming it is still running. Run `python3 -I start.py` here if needed. See the [runbook](RUNBOOK.md) for fresh setup.
+- The workspace parent contains `Help-the-HR-QA-e2093e6.md` and `Help-the-HR-reliability.zip`. Both cover the audited revision. The temporary audit stack was removed.
+
+## Latest QA
+
+[GitHub Actions run 52003370845](https://github.com/lgio-Priyadeep/Help-the-HR/actions/runs/52003370845) passed native Windows and Ubuntu plus Linux Docker AMD64 and ARM64. Local checks passed 106 unit tests, 28 written scenarios, 31 Chromium assertions, nine synthetic speech cases, fresh startup and outage recovery. Each 100-confirmation concurrency run produced one ticket in its isolated fixture.
+
+The fixes cover policy and leave phrasing, per-port sessions, session expiry during queued requests, retryable citation outages, ticket readiness and timeouts, missing speech models and fast spoken employee references.
+
+No known failing checks remain. Windows Docker Desktop previously passed on an earlier revision. This revision still lacks physical Windows and macOS Docker Desktop verification, real microphone and playback checks and live provider testing. Pushes skip macOS at the user's request. Linux ARM64 does not verify Docker Desktop on macOS. Keep external providers simulated unless explicitly authorized.
+
+## Historical notes from 22 December 2026
+
+The earlier plans below are retained for reference. Their resume instructions and pending submission status are superseded.
 
 ## Ticket implementation candidate
 
