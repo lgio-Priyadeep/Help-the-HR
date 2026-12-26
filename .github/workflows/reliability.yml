@@ -19,10 +19,14 @@ jobs:
       MCP_SERVICE_SECRET: synthetic-ci-only
       MODEL_PROVIDER: local
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
+      - name: Check out the exact SHA-256 commit
+        shell: bash
+        run: |
+          git init --object-format=sha256 -q
+          git fetch --no-tags --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: python -I _tools/check_context.py
@@ -36,10 +40,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
+      - name: Check out the exact SHA-256 commit
+        shell: bash
+        run: |
+          git init --object-format=sha256 -q
+          git fetch --no-tags --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: python -I start.py
