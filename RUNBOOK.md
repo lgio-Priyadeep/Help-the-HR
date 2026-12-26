@@ -2,6 +2,18 @@
 
 Run commands from the repository root. Select the section linked by your [phase](CONTEXT.md). The phase contract defines acceptance.
 
+## Docker Desktop integration
+
+Use a Git checkout of the reliability branch, native Python 3.12, Git with SHA-256 support and Docker Desktop running Linux containers. Select the local Desktop context. The parent of the checkout must be writable and shared with Docker Desktop. Use PowerShell on Windows 11 or Terminal on macOS.
+
+| System | Command from checkout root |
+| --- | --- |
+| Windows | `py -3.12 -I _tools/check_desktop.py` |
+| macOS | `python3 -I _tools/check_desktop.py` |
+| Linux control only | `python3 -I _tools/check_desktop.py --linux-control` |
+
+The check extracts the committed revision into a temporary folder. It uses local mode, a random loopback port, an isolated database and a test file in a shared directory with spaces. It exercises the launcher, included unit tests, private MCP permissions, policy and acceptance cases, readiness during an outage, service recovery and data persistence after a full stop. Cleanup removes only the disposable project, its data, local service images and temporary files. Leave Docker running until the final PASS line. No API keys, board submissions, voice weights or microphone are needed. The test covers the Compose stack and host HTTP access. Browser audio and external providers require separate checks.
+
 ## Startup recovery
 
 Start with the [portable launcher](README.md#quick-start-on-the-reliability-branch). Run `docker compose ps -a` in a clean shell. Expect healthy db, mcp and app, with migrate and indexer exited 0. Inspect `docker compose logs --tail 20 indexer app mcp` locally. Keep logs and expanded Compose configuration private.
