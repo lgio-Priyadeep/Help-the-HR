@@ -45,6 +45,11 @@ def decode(data):
 def transcribe(samples):
     global _model
     with _lock:
+        from faster_whisper.vad import get_speech_timestamps
+
+        # Gate silence only. Keep the entire utterance for subject and privacy checks.
+        if not get_speech_timestamps(samples):
+            return ""
         if _model is None:
             from faster_whisper import WhisperModel
 

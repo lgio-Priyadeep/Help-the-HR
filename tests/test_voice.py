@@ -64,6 +64,25 @@ class VoiceChecks(MatrixFixture, unittest.TestCase):
                     self.assertIn("MFA", transcript)
                     self.assertNotIn("555", response.text)
 
+    def test_silent_recording_skips_decoder_and_graph(self):
+        self.stt.side_effect = transcribe
+        with patch("app.voice._model") as model, patch("app.main.run_question") as graph:
+            response = self.send(audio(2))
+            model.transcribe.assert_not_called()
+            graph.assert_not_called()
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("No speech detected", response.json()["detail"])
+        self.assertNotIn("transcript", response.json())
+        self.assertNotIn("X-Ticket-Offer", response.headers)
+
+    def test_empty_transcript_skips_graph(self):
+        self.stt.return_value = "   "
+        with patch("app.main.run_question") as graph:
+            response = self.send()
+            graph.assert_not_called()
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("record again", response.json()["detail"])
+
     def test_limits(self):
         self.prepare("leave", None)
         for data in (audio(30), audio(size=5*1024**2)):
@@ -221,7 +240,7 @@ class VoiceChecks(MatrixFixture, unittest.TestCase):
 
     def whisper_output(self, text):
         # Exercise the decoder settings and transcript formatting, with no weights.
-        with patch("app.voice._model") as model:
+        with patch("faster_whisper.vad.get_speech_timestamps", return_value=[{"start": 0, "end": 16000}]), patch("app.voice._model") as model:
             model.transcribe.return_value = ([SimpleNamespace(text=text)], None)
             self.stt.side_effect = transcribe
             result = self.send().json()
