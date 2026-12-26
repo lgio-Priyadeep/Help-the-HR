@@ -170,9 +170,13 @@ docker compose exec -T app python -m tests.acceptance_live 1 2 3 6 8 0 --pause 1
 
 The last command covers policy answers, abstention and a held-out paraphrase. For each configured optional provider use cases `1 8`. Use `--pause` to space calls for the selected provider’s quota and avoid running live suites concurrently on a shared key. Repeat voice cases using the browser and real microphone, including the visible redacted transcript, audible output, denied permissions and text fallback per the [voice checklist](stages/06_voice/CONTEXT.md#check). Run the controlled browser test in a separate tab as described in the [runbook](RUNBOOK.md#voice-checks).
 
-### Redesigned helpdesk verification
+### Redesigned helpdesk verification · 26 December 2026
 
-The local microphone check covered eight spoken replies, including masked contact details and refusals. Leave timestamps display in UTC. After switching Ollama versions, rerun the indexer to calibrate the policy scores for that runtime.
+The first clean run of the redesigned app passed 86 Python tests and 28 controlled Chromium assertions. Live Gemini 3.5 Flash Lite with Gemini Embedding 2 matched the ten outcomes and policy links in the table below, plus the reserved paraphrase. Case 4 returned 12 days. Its run-specific update time was `2026-12-26T07:05:03.474759+00:00`, verified against the independent leave-reader query. The UI displays UTC to the minute.
+
+The listener confirmed all eight microphone replies with local Whisper and browser speech, including masked contact details, a local balance answer, clarification for two employees and both override refusals. Cancellation was silent. The controlled ticket workflow verified preview, cancellation, mock creation and receipt recovery after signing in again. No live ticket board was used.
+
+The mixed switch to Qwen reused Gemini embeddings. Local Qwen 3 4B and Nomic, restored Gemini and a separate keyless Ollama project matched cases 1–3, 6, 8 and the paraphrase. After switching Ollama versions, rerun the indexer to calibrate the policy scores for that runtime. Clear any blank shell override for GEMINI_API_KEY before restoring Gemini from .env. OpenAI, OpenRouter, Groq and Anthropic had contract-only coverage through simulated HTTP.
 
 ### Acceptance observations from the pre-ticket baseline
 
