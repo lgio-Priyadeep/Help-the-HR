@@ -157,6 +157,9 @@ class AdapterTests(unittest.TestCase):
                 self.assertEqual(len(requests), len(invalid))
 
     def test_interrupted_routing_and_next_question(self):
+        # Stay below the one-second retry delay. An exact binary fraction
+        # avoids rounding above the budget on consecutive identical clock ticks.
+        budget = 0.875
         failure = None
 
         def respond(request):
@@ -178,13 +181,13 @@ class AdapterTests(unittest.TestCase):
                     failure = error
                     requests.clear()
                     lookup.reset_mock()
-                    with question_budget(0.9):
+                    with question_budget(budget):
                         result = graph.invoke(state)["answer"]
                     self.assertEqual(result.status, "unavailable")
                     self.assertFalse(result.sources)
                     lookup.assert_not_called()
                     self.assertEqual(len(requests), 1)
-                    self.assertLessEqual(requests[0].extensions["timeout"]["read"], 0.9)
+                    self.assertLessEqual(requests[0].extensions["timeout"]["read"], budget)
                     failure = None
                     result = graph.invoke(state)["answer"]
                     self.assertEqual(result.status, "answered")
