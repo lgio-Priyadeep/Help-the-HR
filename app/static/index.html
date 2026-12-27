@@ -4,8 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Employee helpdesk</title>
-  <link rel="stylesheet" href="/static/style.css?v=lookout3">
-  <script src="/static/app.js?v=reliability6" defer></script>
+  <link rel="stylesheet" href="/static/style.css?v=lookout5">
+  <script src="/static/app.js?v=reliability8" defer></script>
+  <script src="/static/staff.js?v=1" defer></script>
 </head>
 <body>
   <header class="wrap">
@@ -14,7 +15,8 @@
       <path d="M11 21l6-7 4 5 3-4 5 6" stroke="var(--paper)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
     </svg>
     <span>Employee helpdesk</span>
-    <span id="account">Demo account</span>
+    <span id="account">Signed out</span>
+    <button id="logout" class="secondary" hidden>Sign out</button>
     <button id="guide" aria-label="How it works" aria-haspopup="dialog"><span>How it works</span></button>
   </header>
   <main>
@@ -22,10 +24,34 @@
       <div class="wrap">
         <h1>Ask HR and IT</h1>
         <p class="intro">Check your leave balance, find a policy or get help with work tools.</p>
-        <button id="login"><span>Sign in as E102 <span aria-hidden="true">→</span></span><span>Signing in…</span></button>
+        <div class="access">
+          <label for="staff-key">Staff sign-in key</label>
+          <div class="actions">
+            <input id="staff-key" type="password" autocomplete="off" placeholder="Private key from your operator">
+            <button id="staff-login">Sign in</button>
+          </div>
+          <p id="access-error" role="alert"></p>
+        </div>
+        <button id="login" class="secondary"><span>Try sample E102 <span aria-hidden="true">→</span></span><span>Signing in…</span></button>
       </div>
     </section>
     <div class="wrap workspace">
+      <section id="staff" hidden aria-labelledby="staff-title">
+        <div class="staff-bar">
+          <h2 id="staff-title">Annual leave</h2>
+          <button id="refresh" class="secondary">Refresh</button>
+        </div>
+        <p id="staff-message" aria-live="polite"></p>
+        <div id="ledger"></div>
+        <details id="requests">
+          <summary>Requests and decisions</summary>
+          <div id="request-list"></div>
+        </details>
+        <details id="past-tickets">
+          <summary>My recent tickets</summary>
+          <div id="ticket-list"></div>
+        </details>
+      </section>
       <form hidden>
         <h1><label for="question">Ask HR and IT</label></h1>
         <textarea id="question" required rows="3" placeholder="How do I connect to the company VPN?"></textarea>
@@ -47,6 +73,13 @@
         <button id="lookup" type="button">Check status</button>
         <div id="saved"></div><div id="history" aria-live="polite"></div>
       </details>
+      <details id="library">
+        <summary>Browse policies and guides</summary>
+        <label for="filter">Search titles and text</label>
+        <input type="search" id="filter" autocomplete="off" placeholder="Try leave, VPN or phone">
+        <p id="matches" class="note" aria-live="polite"></p>
+        <div id="documents"></div>
+      </details>
       <section class="examples">
         <h2>Common questions</h2>
         <button type="button">How many leave days do I have left?</button>
@@ -54,7 +87,7 @@
         <button type="button">I got a new phone. How do I reset MFA?</button>
         <button type="button">How many annual leave days do full-time employees get?</button>
       </section>
-      <p class="note">This demo uses fictional employee records.</p>
+      <p class="note">E102 is a fictional sample. Staff keys are issued by your local operator.</p>
     </div>
   </main>
   <dialog aria-labelledby="dialog-title">
@@ -62,7 +95,7 @@
     <p id="draft"></p>
     <p id="instructions"></p>
     <div class="actions">
-      <button id="continue">Sign in as E102</button>
+      <button id="continue">Try sample E102</button>
       <button id="close" class="secondary">Close</button>
     </div>
   </dialog>

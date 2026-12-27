@@ -83,6 +83,7 @@ def verify(folder, models, port):
         execute("app", "-m", "tests.policy_live")
         stamp = timestamp()
         execute("app", "-m", "tests.acceptance_live", "--leave-timestamp", stamp)
+        run(sys.executable, "-I", "_tools/check_staff.py", "--disposable", cwd=folder)
         compose("stop", "mcp")
         client = build_opener(ProxyHandler({}))
         url = f"http://127.0.0.1:{port}"

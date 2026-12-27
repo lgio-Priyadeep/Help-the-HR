@@ -40,6 +40,7 @@ class Session:
     expiry: float
     lock: Lock = field(default_factory=Lock)
     offers: dict = field(default_factory=dict)
+    tab: str = ""
 
     def __getitem__(self, index):
         return (self.actor, self.expiry)[index]
@@ -112,6 +113,8 @@ def result(row, board, preview=False):
     if row["state"] == "success":
         # Older receipts embedded the private operation UUID. Keep their rows intact.
         out["item"] = mock_reference(row["title"]) if row["destination"] == MOCK else row["item"]
+        if row.get("progress"):
+            out["progress"] = row["progress"]
         if (board and row["destination_key"] == destination_key(board.destination)
                 and row["link"] == board.link(row["item"])):
             out["link"] = row["link"]
@@ -120,7 +123,8 @@ def result(row, board, preview=False):
 
 def status(actor, receipt):
     with connect() as db:
-        row = db.execute("""SELECT *, expires<=clock_timestamp() AS overdue FROM ticket_intent
+        row = db.execute("""SELECT t.*, m.progress, expires<=clock_timestamp() AS overdue
+            FROM ticket_intent t LEFT JOIN mock_ticket m USING(operation)
             WHERE actor=%s AND receipt=%s""", (actor, receipt)).fetchone()
         require(row)
         if row["state"] == "pending" and row["overdue"]:
@@ -167,7 +171,9 @@ def action(session, token, body, check_session):
             db.execute("""UPDATE ticket_intent SET state='expired',changed=clock_timestamp()
                 WHERE (actor,topic,destination_key)=(%s,%s,%s) AND state='pending'
                 AND expires<=clock_timestamp()""", key)
-            row = db.execute("SELECT * FROM ticket_intent WHERE offer=%s FOR UPDATE", (handle,)).fetchone()
+            row = db.execute("""SELECT t.*,m.progress FROM ticket_intent t
+                LEFT JOIN mock_ticket m USING(operation) WHERE offer=%s FOR UPDATE OF t""",
+                             (handle,)).fetchone()
             check_session()
             require(offer.expires > monotonic())
             if row:
@@ -191,7 +197,8 @@ def action(session, token, body, check_session):
                 (state, item, handle)).fetchone()
             require(row)
             if item:
-                db.execute("INSERT INTO mock_ticket VALUES (%s,%s,%s)", (row["operation"], item, row["title"]))
+                row["progress"] = db.execute("""INSERT INTO mock_ticket(operation,reference,title)
+                    VALUES (%s,%s,%s) RETURNING progress""", (row["operation"], item, row["title"])).fetchone()["progress"]
             if state != "sending":
                 return result(row, board)
     # Exit both the transaction and session lock before any external I/O.

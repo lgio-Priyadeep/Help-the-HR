@@ -1,10 +1,12 @@
 # Help the HR
 
-A local HR and IT helpdesk for a synthetic employee. It answers supported policy questions with versioned citations, reads the signed-in employee’s leave balance through a private MCP service, and accepts spoken questions with local transcription.
+Run an HR and IT helpdesk on one machine. Staff can request annual leave, review direct reports’ requests, check balances through a private MCP service and track support tickets. The helpdesk also answers policy questions with citations and supports optional local speech recognition.
+
+The default installation uses local rules and a local mock ticket destination. Keep it on loopback with synthetic records. Staff keys are issued by the operator. There is no company SSO, shared network deployment or HR system synchronization.
 
 ## Quick start on the reliability branch
 
-Use Python 3.12 and Docker with a running Linux engine and the Compose plugin. On Windows and macOS use Docker Desktop in Linux container mode. On Linux start Docker Engine and confirm your account can run Docker. The first build needs internet access for images and Python packages.
+Use Git with SHA-256 repository support, Python 3.12 and Docker with a running Linux engine and the Compose plugin. On Windows and macOS use Docker Desktop in Linux container mode. On Linux start Docker Engine and confirm your account can run Docker. The first build needs internet access for images and Python packages.
 
 Run from a fresh checkout of `reliability`. The launcher creates a private `.env` and a unique Compose project, builds the services and checks real answers through the loopback port.
 
@@ -13,7 +15,9 @@ Run from a fresh checkout of `reliability`. The launcher creates a private `.env
 | Windows PowerShell | `py -3.12 -I start.py` | `py -3.12 -I start.py --stop` |
 | Linux or macOS | `python3 -I start.py` | `python3 -I start.py --stop` |
 
-Open [the helpdesk](http://127.0.0.1:8012/) after the launcher reports success. Sign in as E102. Ask “How do I connect to the company VPN?” and “What is my leave balance?” You should see a clickable policy section and 12 days from Employee leave records.
+Open the URL printed by the launcher, usually [the helpdesk on port 8012](http://127.0.0.1:8012/). On first run it checks Docker and tries ports 8012 through 8021 in order. An explicit `--port` must be available. Later runs keep the saved port. Choose **Try sample E102**. Ask “How do I connect to the company VPN?” and “What is my leave balance?” You should see a clickable policy section and 12 days from Employee leave records.
+
+**Browse policies and guides** searches three bundled policy sections and five helpdesk guides without signing in. Try “phone” to find MFA recovery. Search runs in your browser and opens versioned citations in a separate tab. You can also open it from a “No matching policy” answer.
 
 **Local mode** uses the reviewed catalog’s topic rules, a PostgreSQL vector index, exact policy excerpts and the private MCP leave service. It requires no API key or inference server. It handles a narrower vocabulary than a language model. It declines unsupported questions and never switches providers on failure. Ticket creation defaults to the local mock. Speech input needs the [optional Whisper files](#voice).
 
@@ -22,11 +26,39 @@ Open [the helpdesk](http://127.0.0.1:8012/) after the launcher reports success. 
 - The launcher ignores inherited project and provider overrides. Direct Compose commands honor shell variables. Use a clean shell for those commands.
 - If startup fails, see [recovery checks](RUNBOOK.md#startup-recovery). The launcher also works with a configured provider. Hosted indexing may use quota.
 
+## Use staff accounts
+
+Fresh launcher installations include workflows. For a checkout with an older generated `.env`, run `python3 -I _tools/init_demo.py --enable-workflow` once, then restart with the launcher. On Windows use `py -3.12` in place of `python3`. The upgrade adds a missing password and leaves existing entries alone. An explicitly blank `WORKFLOW_DB_PASSWORD` disables staff accounts.
+
+In a clean terminal at the checkout root, create a manager first and then a direct report. These commands work on all three hosts with the running Compose project. Each prints a private key once. Save the keys separately and keep them out of logs, screenshots and Git.
+
+```sh
+docker compose run --rm --no-deps migrate python -m db.accounts create E201
+docker compose run --rm --no-deps migrate python -m db.accounts create E202 --manager E201 --days 15
+```
+
+1. Enter the E202 key under **Staff sign-in key**. Choose a future weekday and confirm **Request leave**. Pending days reduce availability immediately. The current balance changes on approval.
+2. Sign out and use the E201 key. Open **Requests and decisions** to approve or decline. An employee can withdraw a pending request before a decision. A top-level manager without an approver can only review requests.
+3. Sign back in as E202 and ask “What is my leave balance?” For a single approved weekday the answer should be 14 days. Ask “How do I request leave?” to open the cited guide.
+4. If a submission is interrupted, use **Refresh** and inspect existing requests before trying again. A missing reply does not imply a failed write.
+
+The local calendar covers the current UTC year. It counts whole weekdays including weekday holidays and excludes weekends. Pending requests expire when their start date passes. The default allocation is 20 days. Each account needs a new allocation each year. Use `docker compose run --rm --no-deps migrate python -m db.accounts allocate E202 --days 15` once in the new year. No carry-over is inferred.
+
+IDs use E and three digits. E102 and E103 are reserved. To replace a lost key, run `docker compose run --rm --no-deps migrate python -m db.accounts rotate E202`. Existing sessions last up to 30 minutes. Restart the app to end them immediately. Use one signed-in tab per browser profile. Reloading a staff page requires a new sign-in.
+
 ## Review a support ticket
 
 New installations use the local PostgreSQL mock. For an existing private configuration run `python3 -I _tools/init_demo.py --add-ticket-password` before rebuilding. A missing or blank ticket password disables offers. The demo uses synthetic identities and a single app worker. Keep it on loopback.
 
 Ask “Does the company reimburse a second home-office monitor?” or ask how to reset MFA. If you still need help, choose **Review ticket**. Check the exact title and destination. **Cancel** sends nothing. **Create ticket** returns a synthetic `MOCK-` reference in the default setup. Keep the private receipt code if you may need it after closing the tab. Use **Check ticket status** after a connection failure or re-login. Never retry an uncertain submission by starting over.
+
+Staff can recover their latest 50 ticket records through **My recent tickets** after signing in again. For local tickets, an operator can list unresolved items and move one from open to working to resolved. Substitute the displayed reference for `MOCK-REFERENCE`. This queue only affects local records.
+
+```sh
+docker compose run --rm --no-deps migrate python -m db.queue list
+docker compose run --rm --no-deps migrate python -m db.queue start MOCK-REFERENCE
+docker compose run --rm --no-deps migrate python -m db.queue resolve MOCK-REFERENCE
+```
 
 Run `bash tests/ticket_isolated.sh` to exercise both providers with a simulated board. Only the [explicit live overlay](RUNBOOK.md#authorized-board-run) enables real monday.com creation. See the [ticket checks](RUNBOOK.md#ticket-checks) for browser and recovery tests.
 
@@ -43,7 +75,7 @@ unset COMPOSE_PROJECT_NAME COMPOSE_FILE COMPOSE_PROFILES COMPOSE_ENV_FILES
 unset MODEL_PROVIDER MODEL_NAME EMBEDDING_PROVIDER EMBEDDING_MODEL OLLAMA_BASE_URL
 unset GEMINI_API_KEY OPENAI_API_KEY OPENROUTER_API_KEY GROQ_API_KEY ANTHROPIC_API_KEY
 unset TICKET_DB_PASSWORD TICKET_PROVIDER MONDAY_API_TOKEN MONDAY_ACCOUNT_ID MONDAY_BOARD_ID MONDAY_HOST
-unset APP_PORT HELPDESK_MODELS POSTGRES_PASSWORD MIGRATION_PASSWORD APP_DB_PASSWORD MCP_DB_PASSWORD MCP_SERVICE_SECRET
+unset WORKFLOW_DB_PASSWORD APP_PORT HELPDESK_MODELS POSTGRES_PASSWORD MIGRATION_PASSWORD APP_DB_PASSWORD MCP_DB_PASSWORD MCP_SERVICE_SECRET
 python3 -I _tools/init_demo.py --models "/absolute/path/to/models"
 ```
 

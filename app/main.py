@@ -1,11 +1,13 @@
-import os
 import asyncio
+import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 from typing import Annotated, Literal
 import secrets
 from contextlib import asynccontextmanager
+from datetime import date
 from pathlib import Path
+from uuid import UUID
 from time import monotonic
 
 import httpx
@@ -18,7 +20,7 @@ from langsmith import tracing_context
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import voice, tickets
+from app import guides, voice, tickets, workflow
 from app.deadline import question_budget
 from app.graph import Answer, build_graph
 from app.leave import make_lookup
@@ -93,12 +95,17 @@ def health():
         response = httpx.get("http://mcp:8001/health", headers=headers, timeout=2, trust_env=False)
         if response.status_code != 204:
             raise ValueError("MCP not ready")
+        if os.getenv("WORKFLOW_DB_PASSWORD"):
+            stage = "Staff database"
+            with workflow.connect() as conn:
+                conn.execute("SELECT employee_id,manager FROM staff_account LIMIT 0")
+                conn.execute("SELECT id,state FROM leave_request LIMIT 0")
         if os.getenv("TICKET_DB_PASSWORD"):
             stage = "Ticket database"
             with tickets.connect() as conn:
                 conn.execute("SELECT destination_key, receipt, state FROM ticket_intent LIMIT 0")
                 if os.getenv("TICKET_PROVIDER", "mock") == "mock":
-                    conn.execute("SELECT reference FROM mock_ticket LIMIT 0")
+                    conn.execute("SELECT reference, progress, updated FROM mock_ticket LIMIT 0")
     except (httpx.HTTPError, psycopg.Error, ValueError, KeyError, TypeError):
         raise HTTPException(503, stage + " unavailable") from None
     return {"status": "ready"}
@@ -112,8 +119,18 @@ def index():
     })
 
 
+@app.get("/policies")
+def library():
+    # Same public material as the citation pages. Keep browsing independent of inference.
+    return [{"title": title, "domain": domain, "version": version, "section": anchor.capitalize(),
+             "body": body, "link": f"/policies/{key}"}
+            for key, (_, version, title, domain, _, _, anchor, body) in app.state.catalog.docs.items()] + list(guides.entries())
+
+
 @app.get("/policies/{slug}/{version}", response_class=HTMLResponse)
 def policy(slug: str, version: str):
+    if version == "v1" and slug in guides.GUIDES:
+        return guides.snapshot(slug)
     try:
         with policy_connection() as conn:
             page = snapshot(conn, slug, version)
@@ -133,6 +150,10 @@ def session_cookie(request):
 
 @app.post("/login")
 async def login(request: Request, response: Response):
+    return await begin_session(request, response, "E102")
+
+
+async def begin_session(request, response, actor):
     sessions = request.app.state.sessions
     now = monotonic()
     for key, session in list(sessions.items()):
@@ -146,12 +167,15 @@ async def login(request: Request, response: Response):
                 sessions.pop(old, None)
         await run_in_threadpool(invalidate)
     token = secrets.token_urlsafe(32)
-    sessions[token] = tickets.Session("E102", monotonic() + SESSION_SECONDS)
+    tab = secrets.token_urlsafe(24) if actor != "E102" else ""
+    sessions[token] = tickets.Session(actor, monotonic() + SESSION_SECONDS, tab=tab)
+    if tab:
+        response.headers["X-Staff-Tab"] = tab
     response.set_cookie(session_cookie(request), token, max_age=SESSION_SECONDS,
                         httponly=True, samesite="strict")
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Voice-Available"] = "1" if voice.available() else "0"
-    return {"employee_id": "E102"}
+    return {"employee_id": actor}
 
 
 def active_session(request: Request):
@@ -162,6 +186,8 @@ def active_session(request: Request):
         if session and not session.lock.locked():
             sessions.pop(token, None)
         raise HTTPException(401, "Please sign in.")
+    if request.headers.get("x-staff-tab", "") != session.tab:
+        raise HTTPException(401, "Sign in again in this tab.")
     return session
 
 
@@ -283,18 +309,26 @@ class Status(TicketAction):
 @app.post("/tickets")
 async def ticket(request: Request, body: Annotated[Preview | Change | Status, Body(discriminator="action")]):
     session = active_session(request)
-    host = request.headers.get("host", "")
-    if (not re.fullmatch(r"(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?", host)
-            or request.headers.get("origin") != f"{request.url.scheme}://{host}"
-            or request.headers.get("x-ticket-action") != "1"
-            or request.headers.get("content-type", "").split(";")[0] != "application/json"):
-        raise HTTPException(403, "Use the local helpdesk.")
+    require_local(request, "x-ticket-action")
     token = request.cookies[session_cookie(request)]
 
     def check():
         if active_session(request) is not session:
             raise HTTPException(401, "Please sign in.")
 
+    return await handle_ticket(request, session, token, body, check)
+
+
+def require_local(request, header):
+    host = request.headers.get("host", "")
+    if (not re.fullmatch(r"(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?", host)
+            or request.headers.get("origin") != f"{request.url.scheme}://{host}"
+            or request.headers.get(header) != "1"
+            or request.headers.get("content-type", "").split(";")[0] != "application/json"):
+        raise HTTPException(403, "Use the local helpdesk.")
+
+
+async def handle_ticket(request, session, token, body, check):
     state = request.app.state
     if state.ticket_slots.locked() or not os.getenv("TICKET_DB_PASSWORD"):
         raise HTTPException(503, "Ticket service unavailable. Check status before retrying.")
@@ -309,3 +343,85 @@ async def ticket(request: Request, body: Annotated[Preview | Change | Status, Bo
         raise
     except Exception:
         raise HTTPException(503, "Ticket service unavailable. Check status before retrying.") from None
+
+
+class StaffLogin(TicketAction):
+    key: Handle
+
+
+@app.post("/staff/login")
+async def staff_login(request: Request, response: Response, body: StaffLogin):
+    require_local(request, "x-staff-action")
+    try:
+        actor = await run_in_threadpool(workflow.authenticate, body.key)
+    except psycopg.Error:
+        raise HTTPException(503, "Staff sign-in temporarily unavailable.") from None
+    return await begin_session(request, response, actor)
+
+
+@app.post("/logout")
+async def logout(request: Request, response: Response):
+    require_local(request, "x-staff-action")
+    session = active_session(request)
+    token = request.cookies[session_cookie(request)]
+
+    def end():
+        with session.lock:
+            request.app.state.sessions.pop(token, None)
+
+    await run_in_threadpool(end)
+    response.delete_cookie(session_cookie(request))
+    return {"signed_out": True}
+
+
+class View(TicketAction):
+    action: Literal["dashboard", "history"]
+
+
+class Submission(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["submit"]
+    id: UUID
+    starts: Annotated[str, Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")]
+    ends: Annotated[str, Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")]
+
+
+class Decision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["approve", "decline", "withdraw"]
+    id: UUID
+
+
+@app.post("/staff")
+def staff(request: Request, response: Response,
+          body: Annotated[View | Submission | Decision, Body(discriminator="action")]):
+    require_local(request, "x-staff-action")
+    session = active_session(request)
+    if not session.tab:
+        raise HTTPException(403, "Sign in with a staff account.")
+    response.headers["Cache-Control"] = "no-store"
+
+    def check():
+        if active_session(request) is not session:
+            raise HTTPException(401, "Sign in again.")
+
+    try:
+        with session.lock:
+            check()
+            if body.action == "history":
+                data = workflow.history(session.actor)
+            elif body.action == "dashboard":
+                data = workflow.dashboard(session.actor)
+            else:
+                if body.action == "submit":
+                    try:
+                        date.fromisoformat(body.starts)
+                        date.fromisoformat(body.ends)
+                    except ValueError:
+                        raise HTTPException(422, "Choose valid calendar dates.") from None
+                workflow.change(session.actor, body, check)
+                data = {"saved": True}
+            check()
+            return data
+    except psycopg.Error:
+        raise HTTPException(503, "Service unavailable. Refresh your records before retrying.") from None

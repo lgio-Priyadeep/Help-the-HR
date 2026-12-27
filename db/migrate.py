@@ -22,6 +22,11 @@ def migrate():
         roles = [("migrator", "MIGRATION_PASSWORD"),
                           ("policy_reader", "APP_DB_PASSWORD"),
                           ("leave_reader", "MCP_DB_PASSWORD")]
+        if os.getenv("WORKFLOW_DB_PASSWORD"):
+            if os.environ["WORKFLOW_DB_PASSWORD"] in [ticket, *(os.environ[k] for _, k in roles),
+                                                    os.environ["POSTGRES_PASSWORD"]]:
+                raise ValueError("Workflow credentials must be distinct")
+            roles.append(("workflow_writer", "WORKFLOW_DB_PASSWORD"))
         if ticket:
             roles.append(("ticket_writer", "TICKET_DB_PASSWORD"))
         for role, key in roles:
@@ -38,6 +43,8 @@ def migrate():
         if ticket:
             conn.execute((ROOT / "003_ticket.sql").read_text())
         conn.execute((ROOT / "seed.sql").read_text())
+        if os.getenv("WORKFLOW_DB_PASSWORD"):
+            conn.execute((ROOT / "004_workflow.sql").read_text())
 
 
 if __name__ == "__main__":

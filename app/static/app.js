@@ -55,22 +55,26 @@ function clearResult() {
   return latest;
 }
 
-function setAccount(employee) {
+function setAccount(employee, tab = "") {
+  staffSession(employee, tab);
+  library.open = false;
+  policyFilter.value = "";
+  filterPolicies();
   clearTimeout(expiry);
   expiresAt = employee ? Date.now() + sessionDuration : 0;
   clearResult();
   recovery.hidden = !employee;
   saved.replaceChildren();
-  if (employee) refreshSaved();
+  if (employee && !tab) refreshSaved();
   welcome.hidden = login.hidden = Boolean(employee);
   form.hidden = !employee;
-  account.textContent = employee || "Demo account";
+  account.textContent = employee || "Signed out";
   question.setCustomValidity("");
   question.value = employee ? selectedQuestion : "";
   selectedQuestion = "";
   dialog.close();
   if (employee) {
-    question.focus();
+    if (!tab) question.focus();
     expiry = setTimeout(() => setAccount(null), sessionDuration);
   } else {
     login.focus();
@@ -85,6 +89,10 @@ function render(result, spoken) {
     const heading = document.createElement("h2");
     heading.textContent = "No matching policy";
     output.prepend(heading);
+    button(nextStep, "Browse policies", () => {
+      library.open = true;
+      policyFilter.focus();
+    }, true);
   }
   const unclearRecording = spoken && result.status === "clarify" && !result.transcript;
   if (unclearRecording) {
@@ -149,7 +157,7 @@ async function send(path, body) {
   try {
     const response = await fetch(path, {
       method: "POST", signal: pending.signal,
-      headers: {"Content-Type": spoken ? body.type : "application/json"},
+      headers: {...tabHeaders(), "Content-Type": spoken ? body.type : "application/json"},
       body: spoken ? body : JSON.stringify(body)
     });
     if (request !== latest) return;
@@ -336,12 +344,12 @@ cancelRecording.onclick = () => {
   mic.focus();
 };
 login.onclick = async () => {
-  login.disabled = true;
+  login.disabled = staffLogin.disabled = true;
   login.setAttribute("aria-busy", "true");
   try {
     await send("/login", {});
   } finally {
-    login.disabled = false;
+    login.disabled = staffLogin.disabled = false;
     login.removeAttribute("aria-busy");
   }
 };
@@ -401,6 +409,7 @@ function savedHandles() {
 
 function refreshSaved() {
   saved.replaceChildren();
+  if (staffTab) return;
   try {
     for (const id of savedHandles()) {
       button(saved, "Check …" + id.slice(-7), () => lookup(id));
@@ -414,7 +423,7 @@ async function ticketPost(body, timeout = 40000) {
   const timer = setTimeout(() => controller.abort(), timeout);
   try {
     const response = await fetch("/tickets", {
-      method: "POST", headers: {"Content-Type": "application/json", "X-Ticket-Action": "1"},
+      method: "POST", headers: {...tabHeaders(), "Content-Type": "application/json", "X-Ticket-Action": "1"},
       signal: controller.signal, body: JSON.stringify(body), cache: "no-store"
     });
     if (response.status === 401 && request === latest) {
@@ -445,6 +454,7 @@ function showOutcome(panel, data) {
     const reference = document.createElement("samp");
     reference.textContent = data.item;
     outcome.append(" ", reference);
+    if (data.progress) outcome.append(" · " + data.progress);
   }
   panel.replaceChildren(outcome);
   if (data.state === "success" && data.link && /^https:\/\/[a-z0-9-]+\.monday\.com\/boards\/[1-9]\d*\/pulses\/[1-9]\d*$/.test(data.link)) {
@@ -543,6 +553,7 @@ async function review(offer, request, repeat) {
     const confirmTicket = button(ticket, "Create ticket", () => change("confirm"));
     button(ticket, "Cancel", () => change("cancel"), true);
     try {
+      if (staffTab) return;
       if (savedHandles().length >= 32 && !sessionStorage.getItem(prefix + receipt)) throw new Error();
       sessionStorage.setItem(prefix + receipt, "1");
       refreshSaved();
@@ -570,7 +581,7 @@ function showGuide(example = "") {
   draft.textContent = example;
   document.querySelector("#instructions").textContent = example
     ? "You can edit this question before sending it. The demo uses fictional employee records."
-    : "Use the E102 demo account to type or record an HR or IT question. Check the sources below your answer. If a ticket is offered, review it and confirm before it’s created.";
+    : "Use your staff key or the E102 sample account to type or record an HR or IT question. Check the sources below your answer. If a ticket is offered, review it and confirm before it’s created.";
   proceed.hidden = login.hidden || login.disabled;
   dialog.showModal();
 }
@@ -593,3 +604,58 @@ for (const example of document.querySelectorAll(".examples button")) {
     question.focus();
   };
 }
+
+const library = document.querySelector("#library");
+const policyFilter = document.querySelector("#filter");
+const matches = document.querySelector("#matches");
+const documents = document.querySelector("#documents");
+let policies;
+let loadingPolicies = false;
+
+function filterPolicies() {
+  if (!policies) return;
+  const words = policyFilter.value.trim().toLowerCase().split(/\s+/);
+  documents.replaceChildren();
+  for (const {domain, title, version, section, body, link} of policies) {
+    const text = [domain, title, section, body].join(" ").toLowerCase();
+    if (!words.every(word => text.includes(word))) continue;
+    const article = document.createElement("article");
+    const heading = document.createElement("h3");
+    const citation = document.createElement("a");
+    citation.textContent = domain + " · " + title + " (" + version + ")";
+    citation.href = link;
+    citation.target = "_blank";
+    citation.rel = "noopener noreferrer";
+    heading.append(citation);
+    const excerpt = document.createElement("p");
+    excerpt.textContent = body;
+    article.append(heading, excerpt);
+    documents.append(article);
+  }
+  const count = documents.childElementCount;
+  matches.textContent = count ? count + (count === 1 ? " result" : " results")
+    : "No matching results. Try fewer words or clear the search.";
+}
+
+async function loadPolicies() {
+  if (!library.open || loadingPolicies || policies) return;
+  loadingPolicies = true;
+  matches.textContent = "Loading policies…";
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetch("/policies", {signal: controller.signal, cache: "no-store"});
+    if (!response.ok) throw new Error();
+    policies = await response.json();
+    filterPolicies();
+  } catch {
+    policies = undefined;
+    matches.textContent = "Couldn’t load policies. ";
+    button(matches, "Retry", loadPolicies, true);
+  } finally {
+    clearTimeout(timeout);
+    loadingPolicies = false;
+  }
+}
+library.ontoggle = loadPolicies;
+policyFilter.oninput = filterPolicies;

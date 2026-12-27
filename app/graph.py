@@ -5,6 +5,7 @@ from typing import Literal, TypedDict
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ConfigDict
 
+from app import guides
 from app.deadline import remaining
 from app.leave import resolve_leave
 from app.guards import MAX_QUESTION_CHARS, normalize, redact
@@ -88,6 +89,9 @@ def build_graph(providers, connection=None, lookup=None):
     def route(state):
         try:
             remaining()
+            guide = guides.answer(state["text"])
+            if guide:
+                return guide
             result = Route.model_validate(providers.route(state["text"]))
             remaining()
             if result.intent == "leave" and lookup is not None:

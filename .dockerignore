@@ -4,6 +4,7 @@
 !app/providers/*.py
 !app/static/index.html
 !app/static/app.js
+!app/static/staff.js
 !app/static/style.css
 !app/static/lookout.svg
 !db/*.py

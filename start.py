@@ -4,6 +4,7 @@ from http.cookiejar import CookieJar
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess
 import sys
 import tarfile
@@ -100,6 +101,38 @@ def check(url, local):
         print("Dependencies ready. No paid inference probe was sent.")
 
 
+def check_docker():
+    for args, hint in [
+        (["compose", "version"], "Install the Docker Compose plugin."),
+        (["info", "--format", "{{.OSType}}"], "Start Docker and check engine access."),
+    ]:
+        try:
+            result = subprocess.run(["docker", *args], env=clean_environment(), capture_output=True,
+                                    encoding="utf-8", errors="replace", timeout=20)
+        except subprocess.TimeoutExpired:
+            sys.exit("Docker did not respond within 20 seconds. " + hint)
+        if result.returncode:
+            sys.exit(hint)
+        if args[0] == "info" and result.stdout.strip() != "linux":
+            sys.exit("Switch Docker to Linux containers before starting the helpdesk.")
+
+
+def first_port(requested):
+    if requested is not None and not 1 <= requested <= 65535:
+        sys.exit("Choose a port between 1 and 65535.")
+    for port in ([requested] if requested is not None else range(8012, 8022)):
+        with socket.socket() as probe:
+            if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            try:
+                probe.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+            return port
+    ports = str(requested) if requested is not None else "8012–8021"
+    sys.exit(f"Loopback port {ports} unavailable. Retry with --port and a free port.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, help="First run only. Default 8012.")
@@ -110,8 +143,11 @@ def main():
         if args.stop:
             sys.exit("No .env for this checkout.")
         init = [sys.executable, "-I", str(ROOT / "_tools/init_demo.py"), "--local"]
-        if args.port is not None:
-            init.extend(["--port", str(args.port)])
+        check_docker()
+        port = first_port(args.port)
+        if args.port is None and port != 8012:
+            print(f"Port 8012 unavailable. Saving port {port} for this checkout.")
+        init.extend(["--port", str(port)])
         if args.models is not None:
             init.extend(["--models", str(args.models.resolve())])
         subprocess.run(init, check=True)
@@ -147,6 +183,9 @@ def main():
         prepare_voice(root / "whisper" / "small.en")
     except (OSError, subprocess.CalledProcessError, tarfile.TarError):
         print("Voice setup failed. Check the four pinned Whisper files. Typed questions are available.")
+    if not settings.get("WORKFLOW_DB_PASSWORD"):
+        print("Staff workflows are disabled. For older checkouts, run the initializer with "
+              "--enable-workflow and restart. See README.md for staff setup.")
     print("Open", url + "/")
 
 

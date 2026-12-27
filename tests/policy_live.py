@@ -44,6 +44,16 @@ if __name__ == "__main__":
     cases += [(MONITOR, None), (PARAPHRASE, cases[0][1])]
     failures = []
     with httpx.Client(base_url="http://127.0.0.1:8000", timeout=1300) as client:
+        entries = client.get("/policies").raise_for_status().json()
+        guides = [item for item in entries if item["domain"] == "Guide"]
+        assert len(guides) == 5
+        for guide in guides:
+            assert guide["body"] in client.get(guide["link"]).raise_for_status().text
+        entries = [item for item in entries if item["domain"] != "Guide"]
+        assert [item["link"] for item in entries] == [f"/policies/{key}" for key in catalog.ids]
+        for item, key in zip(entries, catalog.ids):
+            assert item["body"] == catalog.docs[key][-1]
+            assert client.get(item["link"]).is_success
         assert client.post("/login").is_success
         for i, case in enumerate(cases[:1] if args.profile == "mixed" else cases):
             if i and args.pause:

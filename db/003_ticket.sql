@@ -45,3 +45,8 @@ BEGIN
         RAISE WARNING 'Review overlapping active ticket destinations and rerun migration';
     END IF;
 END $$;
+
+-- Delivery success and the work of resolving a local issue are separate.
+ALTER TABLE mock_ticket ADD COLUMN IF NOT EXISTS progress text NOT NULL DEFAULT 'open'
+    CHECK (progress IN ('open','working','resolved'));
+ALTER TABLE mock_ticket ADD COLUMN IF NOT EXISTS updated timestamptz;

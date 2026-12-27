@@ -1,7 +1,7 @@
 name: Reliability
 on:
   push:
-    branches: [reliability]
+    branches: [main, reliability]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -11,8 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Keep macOS coverage for pull requests and manual runs.
-        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest","windows-latest","macos-latest"]') }}
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:
@@ -66,7 +65,7 @@ jobs:
         run: |
           uname -m
           test "$(uname -m)" = "${{ matrix.machine }}"
-      - run: python -I start.py
+      - run: python -I start.py --port 8012
       - name: Verify architecture of each deployed image
         run: |
           for service in app mcp db migrate indexer; do
@@ -83,6 +82,13 @@ jobs:
       - run: |
           stamp=$(docker compose exec -T mcp python -c 'from tests.leave_live import timestamp; print(timestamp().isoformat())')
           docker compose exec -T app python -m tests.acceptance_live --leave-timestamp "$stamp"
+      - run: python -I _tools/check_staff.py --disposable
+      - name: Test browser sign-in, interrupted submission and manager approval
+        if: matrix.arch == 'amd64'
+        run: |
+          npm install --no-save --package-lock=false playwright-core@1.58.2
+          npx --no-install playwright-core install --with-deps chromium
+          node tests/browser_staff.cjs http://127.0.0.1:8012 --disposable
       - run: |
           docker compose stop mcp
           test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8012/health)" = 503
