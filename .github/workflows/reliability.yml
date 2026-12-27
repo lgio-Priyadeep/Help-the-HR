@@ -42,7 +42,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-latest
+          # Playwright 1.58.2 cannot install Chromium dependencies on Ubuntu 26.04.
+          - runner: ubuntu-24.04
             arch: amd64
             machine: x86_64
           - runner: ubuntu-24.04-arm
