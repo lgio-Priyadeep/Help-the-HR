@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 
 import httpx
 
+from app.deadline import remaining as time_left
 from app.providers import local
 
 log = logging.getLogger(__name__)
@@ -16,7 +17,7 @@ log = logging.getLogger(__name__)
 def gemini_post(url, headers, body):
     # Only read-only inference operations. Never log request data or error bodies.
     operation = "embedding" if url.endswith(":embedContent") else "generation"
-    deadline = time.monotonic() + 60
+    deadline = time.monotonic() + time_left(60)
     for attempt in range(3):
         delay = 1 if attempt == 0 else 3
         try:
@@ -102,13 +103,13 @@ class Providers:
         if self.embedding_provider != "ollama":
             return self.embedding_model
         base = self.settings["ollama"].rstrip("/")
-        response = httpx.get(base + "/api/tags", timeout=timeout)
+        response = httpx.get(base + "/api/tags", timeout=time_left(timeout))
         response.raise_for_status()
         for item in response.json()["models"]:
             if item["name"] in (self.embedding_model, self.embedding_model + ":latest"):
                 # CPU kernels can change cosine scores across Ollama releases
                 # even when the model digest stays fixed. Recalibrate separately.
-                runtime = httpx.get(base + "/api/version", timeout=timeout).raise_for_status()
+                runtime = httpx.get(base + "/api/version", timeout=time_left(timeout)).raise_for_status()
                 version = runtime.json()["version"]
                 if not isinstance(version, str) or not version.strip():
                     raise ValueError("Missing Ollama version")
@@ -132,7 +133,7 @@ class Providers:
             if name == "openrouter":
                 body["provider"] = {"require_parameters": True, "allow_fallbacks": False}
         response = httpx.post(base + path, headers=headers, json=body,
-                              timeout=httpx.Timeout(30, connect=4))
+                              timeout=httpx.Timeout(time_left(30), connect=time_left(4)))
         response.raise_for_status()
         return response.json()
 

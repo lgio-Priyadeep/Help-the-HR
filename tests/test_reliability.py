@@ -1,16 +1,19 @@
 import asyncio
 import os
 import unittest
-from unittest.mock import patch
+from threading import Event
+from unittest.mock import Mock, patch
 
 import httpx
 import psycopg
 from fastapi.testclient import TestClient
 
 from app.catalog import Catalog
+from app.graph import build_graph
 from app.main import app
 from app.providers import create_providers
 from tests.policy_live import MONITOR, PARAPHRASE
+from tests.test_leave import OK, YEAR
 
 
 class LocalTests(unittest.TestCase):
@@ -41,6 +44,67 @@ class LocalTests(unittest.TestCase):
         for text in ("Can I connect to VPN without MFA?", "How do I reset MFA and access VPN?",
                      "How do I reset my VPN password?", "How do I reset MFA if I lost my laptop?"):
             self.assertFalse(provider.select(text, passages)["chunk_id"])
+
+    def test_policy_wording_and_punctuation(self):
+        provider = create_providers({"MODEL_PROVIDER": "local"})
+        catalog = Catalog()
+        passages = {key: doc[-1] for key, doc in catalog.docs.items()}
+        for slug, questions in {
+            "annual-leave": ["How many days of annual leave do full‑time employees get?"],
+            "vpn-access": ["How can I log on to the VPN?", "How do I sign in to VPN using SSO + MFA?",
+                           "How do I sign into the VPN?", "How do I log into the VPN?",
+                           "How do I connect to the VPN using SSO and MFA?",
+                           "How do I connect to VPN with SSO & MFA?",
+                           "How can I access VPN with SSO and 2FA?",
+                           "How do I sign in to VPN with multi-factor authentication?"],
+            "mfa-recovery": ["How do I reset my M.F.A.?", "How do I reset two-factor authentication?",
+                             "I changed phones. How do I reset MFA?",
+                             "I've got a new phone. How can I reset my MFA?",
+                             "I’ve changed phones. How do I reset my MFA?",
+                             "How do I reset MFA after changing phones?"],
+        }.items():
+            key = next(k for k in passages if k.startswith(slug))
+            for question in questions:
+                with self.subTest(question=question):
+                    self.assertEqual(provider.embed(question), provider.embed(passages[key], document=True))
+                    self.assertEqual(provider.select(question, passages)["chunk_id"], key)
+        for question in ("How do I sign into the VPN without MFA?",
+                         "How do I sign into VPN and reset MFA?",
+                         "How much annual leave do part‑time employees get?",
+                         "I changed phones. How do I reset my VPN password?"):
+            self.assertFalse(provider.select(question, passages)["chunk_id"])
+
+    def test_polite_endings_preserve_policy_scope(self):
+        provider = create_providers({"MODEL_PROVIDER": "local"})
+        catalog = Catalog()
+        passages = {key: doc[-1] for key, doc in catalog.docs.items()}
+        for question, key in catalog.queries:
+            for ending in (" Thanks!", " Thank you.", ", thanks"):
+                self.assertEqual(provider.select(question + ending, passages)["chunk_id"], key)
+        for text in ("Can I access the VPN without MFA? Thanks!",
+                     "How do I reset MFA? Thanks, and how do I change my password?"):
+            self.assertFalse(provider.select(text, passages)["chunk_id"])
+
+    def test_time_off_matches_leave_without_rewriting_transcripts(self):
+        provider = create_providers({"MODEL_PROVIDER": "local"})
+        lookup = Mock(return_value={"structuredContent": OK})
+        graph = build_graph(provider, lookup=lookup)
+        for question in ("How much time off do I have left?", "What is my paid time off balance?",
+                         "How much time-off do I have remaining?"):
+            result = graph.invoke({"actor": "E102", "question": question})
+            self.assertEqual(result["answer"].status, "answered")
+            self.assertEqual(result["text"], question)
+            lookup.assert_called_once_with("E102", "E102", YEAR)
+            lookup.reset_mock()
+        for text in ("My time off next year", "My unpaid time off balance", "Time off for my manager"):
+            self.assertEqual(graph.invoke({"actor": "E102", "question": text})["answer"].status, "clarify")
+        lookup.assert_not_called()
+        catalog = Catalog()
+        docs = {key: doc[-1] for key, doc in catalog.docs.items()}
+        question = "How many days of paid time off do full-time staff get?"
+        key = provider.select(question, docs)["chunk_id"]
+        self.assertTrue(key.startswith("annual-leave/"))
+        self.assertEqual(provider.embed(question), provider.embed(docs[key], document=True))
 
     def test_local_rejects_mixed_profiles(self):
         with self.assertRaises(ValueError):
@@ -94,6 +158,35 @@ class ReadinessTests(unittest.TestCase):
             result = self.client.post("/ask", json={"question": "my leave"})
         self.assertEqual(result.status_code, 504)
         self.assertNotIn("X-Ticket-Offer", result.headers)
+
+    def test_late_route_does_not_start_leave_lookup(self):
+        self.client.post("/login")
+        release, entered, finished = Event(), Event(), Event()
+        provider, lookup = Mock(), Mock()
+
+        def delayed(text):
+            entered.set()
+            release.wait(3)
+            return {"intent": "leave"}
+
+        provider.route.side_effect = delayed
+        graph = build_graph(provider, lookup=lookup)
+
+        def invoke(state):
+            try:
+                return graph.invoke(state)
+            finally:
+                finished.set()
+
+        with patch.object(app.state, "graph", Mock(invoke=invoke)), patch("app.main.QUESTION_SECONDS", 0.2):
+            try:
+                result = self.client.post("/ask", json={"question": "my leave"})
+                self.assertEqual(result.status_code, 504)
+                self.assertTrue(entered.is_set())
+            finally:
+                release.set()
+            self.assertTrue(finished.wait(2))
+            lookup.assert_not_called()
 
     def test_ticket_readiness_tracks_enabled_database(self):
         with patch("app.tickets.connect", side_effect=psycopg.OperationalError("private detail")) as connect:

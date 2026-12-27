@@ -56,6 +56,24 @@ class Offers(MatrixFixture, unittest.TestCase):
         for key in ("actor", "title", "board", "provider", "status"):
             self.assertEqual(self.client.post("/tickets", json={**body, key: "bad"}).status_code, 422)
 
+    def test_offer_limit_and_expiry(self):
+        self.prepare("policy", "vpn-access")
+        session = next(iter(app.state.sessions.values()))
+        with patch("app.tickets.monotonic", return_value=session.expiry - 1200) as clock:
+            def ask():
+                return self.client.post("/ask", json={"question": CASES[1][0]}).headers
+
+            handles = {ask()["X-Ticket-Offer"] for _ in range(32)}
+            self.assertEqual(len(handles), 32)
+            limited = ask()
+            self.assertEqual(limited["X-Ticket-Offer-Limit"], "1")
+            self.assertNotIn("X-Ticket-Offer", limited)
+            self.assertEqual(set(session.offers), handles)
+            clock.return_value += 600
+            fresh = ask()
+            self.assertNotIn("X-Ticket-Offer-Limit", fresh)
+            self.assertEqual(set(session.offers), {fresh["X-Ticket-Offer"]})
+
     def test_disabled(self):
         self.prepare("policy", None)
         with patch.dict(os.environ, TICKET_DB_PASSWORD=""):

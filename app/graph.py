@@ -5,8 +5,9 @@ from typing import Literal, TypedDict
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ConfigDict
 
+from app.deadline import remaining
 from app.leave import resolve_leave
-from app.guards import normalize, redact
+from app.guards import MAX_QUESTION_CHARS, normalize, redact
 from app.catalog import Catalog
 from app.policy import resolve_policy
 
@@ -18,6 +19,14 @@ MESSAGES = {
     "out_of_scope": "I can only help with HR or IT questions.",
     "insufficient_evidence": "The available policies don’t answer that. Please contact HR for benefits or IT for technical help.",
     "unavailable": "This service is unavailable. Please try again later.",
+}
+
+
+CLARIFICATIONS = {
+    "empty": "Please type or record an HR or IT question.",
+    "too_long": f"Please shorten your question to {MAX_QUESTION_CHARS:,} characters or fewer.",
+    "leave_type": "I can only check annual leave. Please ask HR about other types of leave.",
+    "period": "I can only check your balance for the current year.",
 }
 
 
@@ -57,10 +66,12 @@ def safe_field(key, value):
 
 
 def release(status: Status, text: str = "", sources=(), reason=None) -> Answer:
+    if (status, reason) == ("unavailable", "rollover"):
+        return Answer(status=status, text="The leave year changed. Please ask again for your new balance.", sources=[])
     if (status, reason) == ("unavailable", "missing"):
         return Answer(status=status, text="No current leave record is available. Please contact HR.", sources=[])
-    if (status, reason) == ("clarify", "period"):
-        return Answer(status=status, text="I can only check your balance for the current year.", sources=[])
+    if status == "clarify" and reason in CLARIFICATIONS:
+        return Answer(status=status, text=CLARIFICATIONS[reason], sources=[])
     if status != "answered":
         return Answer(status=status, text=MESSAGES[status], sources=[])
     safe_sources = [{k: safe_field(k, v) for k, v in source.items()} for source in sources]
@@ -76,7 +87,9 @@ def build_graph(providers, connection=None, lookup=None):
 
     def route(state):
         try:
+            remaining()
             result = Route.model_validate(providers.route(state["text"]))
+            remaining()
             if result.intent == "leave" and lookup is not None:
                 return resolve_leave(state, lookup)
             if result.intent == "policy":

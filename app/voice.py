@@ -7,6 +7,7 @@ from threading import Lock
 
 from fastapi import HTTPException
 
+from app.employee_refs import ID_CONTEXT, leave_terms
 from app.pii import DIGITS, WORD
 
 MAX_BYTES = 5 * 1024 * 1024
@@ -35,6 +36,11 @@ _BALANCE = re.compile(
     r"(?:(?:days|bays|been|they['’]ve) )?(?:does|done|do|they need only),? "
     rf"(?:the )?(?P<subject>E?[0-9](?: ?[0-9]){{2}}|"
     rf"{WORD} (?:{WORD}|near or|hero) (?:{WORD}|to)) (?:have|hand|and) left[.?!]?", re.I)
+# A browser recording can split "leave days" with a hyphen or mishear
+# "days" as "dains". Only retry one complete, explicit employee reference.
+_LEAVE_EVIDENCE = re.compile(
+    r"how many leave[- ](?:days|dains) (?:does|done) "
+    r"(?P<subject>E[0-9](?: ?[0-9]){2}) have left[.?!]?", re.I)
 _OPENING = "How many leave days does"
 _RETRY = re.compile(
     rf"{_OPENING} (?P<subject>E ?[0-9](?: ?[0-9]){{2}}) have left[.?!]?", re.I)
@@ -53,18 +59,16 @@ def _recognize(samples, **options):
 
 
 def _retry_balance(samples, text):
-    match = _BALANCE.fullmatch(text)
+    match = _BALANCE.fullmatch(text) or _LEAVE_EVIDENCE.fullmatch(text)
     if not match or re.match(r"how many leave days (?:do|does) E", text, re.I):
         return text
     subject = match["subject"]
     heard = _digits(subject)
-    if match["topic"].lower() == "league games":
+    if match.re is _BALANCE and match["topic"].lower() == "league games":
         # Verify the topic without prompting the decoder with "leave".
         check = _recognize(samples, prefix="How many", beam_size=1, temperature=0)
-        evidence = re.fullmatch(
-            r"how many leave[- ](?:days|dains) (?:does|done) "
-            r"(E[0-9](?: ?[0-9]){2}) have left[.?!]?", check, re.I)
-        if not evidence or _digits(evidence[1]) != heard:
+        evidence = _LEAVE_EVIDENCE.fullmatch(check)
+        if not evidence or _digits(evidence["subject"]) != heard:
             return None
 
     retry = _recognize(samples, prefix=_OPENING, beam_size=1, temperature=0)
@@ -88,6 +92,17 @@ def _retry_balance(samples, text):
     return None
 
 
+def display_transcript(result):
+    """Keep uncertain number fragments out of unsuccessful voice replies."""
+    text = result.get("text", "")
+    status = result["answer"].status
+    if status in ("clarify", "out_of_scope") and _NUMBER.search(text):
+        # A partial reference can accompany "my" or a misheard topic.
+        if ID_CONTEXT.search(leave_terms(text)) or status == "out_of_scope":
+            return ""
+    return text
+
+
 def decode(data):
     import av
     import numpy as np
@@ -106,7 +121,13 @@ def decode(data):
                 frame.pts = None
                 parts.extend(f.to_ndarray().flatten() for f in converter.resample(frame))
             parts.extend(f.to_ndarray().flatten() for f in converter.resample(None))
-            return np.concatenate(parts).astype(np.float32) / 32768
+            samples = np.concatenate(parts).astype(np.float32) / 32768
+            # Browser capture can start well before speech. Align the first
+            # nonzero sample to the first 20 ms Whisper encoder frame. Only
+            # discard whole frames of digital silence, after duration checks.
+            frame_size = 320
+            first = int(np.argmax(samples != 0)) if samples.size else 0
+            return samples[first // frame_size * frame_size:]
     except HTTPException:
         raise
     except Exception:

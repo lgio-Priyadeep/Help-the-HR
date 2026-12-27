@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from app import voice, tickets
+from app.deadline import question_budget
 from app.graph import Answer, build_graph
 from app.leave import make_lookup
 from app.providers import create_providers
@@ -28,11 +29,13 @@ from app.policy import publication, snapshot
 STATIC = Path(__file__).parent / "static"
 SESSION_SECONDS = 1800
 QUESTION_SECONDS = 45
+VOICE_QUEUE_SECONDS = 15
 
 
 @asynccontextmanager
 async def lifespan(app):
     app.state.sessions = {}
+    app.state.voice_slot = asyncio.Lock()
     app.state.providers = create_providers()
     app.state.catalog = Catalog()
     app.state.graph = build_graph(app.state.providers, policy_connection, make_lookup())
@@ -178,7 +181,8 @@ def run_question(question, actor):
 async def bounded_question(callback, *args):
     try:
         async with asyncio.timeout(QUESTION_SECONDS):
-            return await run_in_threadpool(callback, *args)
+            with question_budget(QUESTION_SECONDS):
+                return await run_in_threadpool(callback, *args)
     except TimeoutError:
         raise HTTPException(504, "The question timed out. Try again or check the model service.") from None
 
@@ -222,11 +226,25 @@ async def spoken(request: Request, response: Response):
                 raise HTTPException(413, "Audio exceeds 5 MiB. Please type your question.")
             data.extend(chunk)
             del chunk
+        require_same_session()
         samples = await run_in_threadpool(voice.decode, data)
     finally:
         data.clear()
+
+    def transcribe_if_active():
+        require_same_session()
+        return voice.transcribe(samples)
+
+    # Whisper runs serially. Queue outside the shared worker pool so typed
+    # questions can still run, and discard stale recordings before inference.
+    slot = request.app.state.voice_slot
     try:
-        text = await run_in_threadpool(voice.transcribe, samples)
+        require_same_session()
+        await asyncio.wait_for(slot.acquire(), timeout=VOICE_QUEUE_SECONDS)
+        try:
+            text = await run_in_threadpool(transcribe_if_active)
+        finally:
+            slot.release()
     except Exception:
         require_same_session()
         raise HTTPException(503, "Transcription unavailable. Please type your question.") from None
@@ -235,7 +253,7 @@ async def spoken(request: Request, response: Response):
     result = await bounded_question(run_spoken_question, text)
     finish(request, session, response, result)
     # Only a normalized, successfully masked graph input may appear on screen.
-    return {**result["answer"].model_dump(), "transcript": result.get("text", "")}
+    return {**result["answer"].model_dump(), "transcript": voice.display_transcript(result)}
 
 
 Handle = Annotated[str, Field(strict=True, pattern=r"^[a-zA-Z0-9_-]{43}$")]

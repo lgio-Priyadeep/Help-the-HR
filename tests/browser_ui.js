@@ -49,6 +49,20 @@
       assert(mic.hidden === !available && voiceNote.hidden === available && !ask.disabled,
              "recording availability follows the installed model");
     }
+    synth.cancel = () => { throw new Error("playback unavailable"); };
+    await login.onclick();
+    assert(!form.hidden && !login.disabled, "audio cancellation errors do not prevent sign-in");
+    synth.cancel = () => { cancels++; };
+    for (const path of ["/ask", "/voice"]) {
+      window.fetch = async () => new Response(null, {status: 401});
+      await send(path, path === "/ask" ? {} : payload);
+      assert(!login.hidden && form.hidden && !nextStep.textContent, "empty 401 signs out " + path);
+      setAccount("E102");
+    }
+    window.fetch = async () => new Response("<html>temporary service failure</html>", {status: 503});
+    await send("/ask", {});
+    assert(!form.hidden && nextStep.textContent === "Retry question" &&
+           output.textContent.includes("process your request"), "non-JSON outage retains a retry");
     let attempts = 0;
     window.fetch = (_, options) => new Promise((_, reject) => {
       attempts++;
@@ -168,12 +182,78 @@
     assert(released === 3 && uploads === 1, "stop and ask releases mic and submits exactly once");
     await new Promise(resolve => setTimeout(resolve, 0));
     assert(output.textContent.includes(answer.text) && cancelRecording.hidden, "stopped recording renders answer");
+    await mic.onclick();
+    const stopping = fixtureRecorder;
+    mic.click();
+    mic.click();
+    assert(mic.disabled && fixtureRecorder === stopping, "a second stop cannot begin another recording");
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert(released === 4 && uploads === 2 && !mic.disabled, "double stop preserves the original upload");
+    await mic.onclick();
+    fixtureRecorder.stop = () => { throw new Error("encoder failed"); };
+    mic.click();
+    assert(released === 5 && uploads === 2 && !ask.disabled && !mic.disabled &&
+           output.textContent.includes("Recording failed"), "failed recorder stop releases capture");
+    await mic.onclick();
+    fixtureRecorder.stop = function () {
+      this.state = "inactive";
+      this.ondataavailable({data: new Blob([])});
+      this.onstop();
+    };
+    mic.click();
+    assert(released === 6 && uploads === 2 && !ask.disabled && !mic.disabled &&
+           output.textContent.includes("No audio"), "zero-byte recording skips upload and restores input");
+    await mic.onclick();
+    const stuck = fixtureRecorder;
+    stuck.stop = function () { this.state = "inactive"; };
+    const nativeTimer = window.setTimeout;
+    let watchdog;
+    try {
+      window.setTimeout = (fn, ms, ...args) => {
+        if (ms === 8000) { watchdog = fn; return 0; }
+        return nativeTimer(fn, ms, ...args);
+      };
+      mic.click();
+    } finally {
+      window.setTimeout = nativeTimer;
+    }
+    watchdog();
+    assert(released === 7 && !ask.disabled && !mic.disabled && output.textContent.includes("timed out"),
+           "missing stop event releases capture and restores input");
+    stuck.ondataavailable({data: payload});
+    stuck.onstop();
+    assert(uploads === 2 && released === 7, "late audio after timeout never uploads");
+    const originalCompact = compactRecording;
+    try {
+      let finishConversion;
+      compactRecording = () => new Promise(resolve => { finishConversion = resolve; });
+      await mic.onclick();
+      fixtureRecorder.state = "inactive";
+      fixtureRecorder.ondataavailable({data: new Blob([new Uint8Array(5 * 1024 * 1024 + 1)])});
+      const conversion = fixtureRecorder.onstop();
+      cancelRecording.click();
+      finishConversion(payload);
+      await conversion;
+      assert(uploads === 2 && !ask.disabled && !mic.disabled && clean(),
+             "cancel during long-clip conversion prevents late upload");
+    } finally {
+      compactRecording = originalCompact;
+    }
     window.fetch = async () => reply({status: "clarify", text: "Please clarify.", sources: []});
     await send("/voice", payload);
     assert(clean() && nextStep.textContent === "Type question" && output.textContent.includes("your own leave"),
            "unclear recording offers typed recovery without a record");
     nextStep.querySelector("button").click();
     assert(document.activeElement === question, "typed recovery focuses the question");
+    question.value = "Existing typed draft";
+    for (const status of ["clarify", "out_of_scope"]) {
+      window.fetch = async () => reply({status, text: "Try again.", transcript: "Unclear words", sources: []});
+      await send("/voice", payload);
+      const recoveryButton = nextStep.querySelector("button");
+      recoveryButton?.click();
+      assert(recoveryButton?.textContent === "Type question" && document.activeElement === question && question.value === "Existing typed draft" &&
+             !nextStep.textContent, "typed recovery keeps drafts after " + status);
+    }
     const beforePlaybackFailure = spoken.length;
     window.fetch = async () => reply(answer);
     synth.speak = () => { throw new Error("playback unavailable"); };
@@ -183,6 +263,98 @@
     window.fetch = async () => reply(refusal);
     await send("/ask", {});
     assert(output.textContent === refusal.text && !form.hidden, "typed fallback");
+    const first = "A".repeat(43);
+    const second = "B".repeat(43);
+    let resolveStatus;
+    window.fetch = () => new Promise(resolve => { resolveStatus = resolve; });
+    const pendingStatus = lookup(first);
+    assert(receiptInput.value === first, "saved lookup identifies the selected receipt");
+    receiptInput.value = second;
+    receiptInput.dispatchEvent(new Event("input"));
+    resolveStatus(reply({state: "success", item: "MOCK-A", receipt: first}));
+    await pendingStatus;
+    assert(!historyPanel.textContent && receiptInput.value === second, "edited receipt drops late outcome");
+    const oldStatus = lookup(second);
+    setAccount("E102");
+    resolveStatus(reply({}, 401));
+    await oldStatus;
+    assert(!form.hidden && !historyPanel.textContent, "old ticket expiry preserves a new login");
+    window.fetch = async () => reply({}, 401);
+    await lookup(first);
+    assert(!login.hidden && form.hidden && !historyPanel.textContent, "expired lookup offers sign-in");
+    setAccount("E102");
+    await review("fixture", latest);
+    assert(!login.hidden && !ticket.textContent, "expired preview clears retry controls");
+    setAccount("E102");
+    window.fetch = async () => reply({}, 503);
+    await review("fixture", latest);
+    assert(login.hidden && ticket.querySelector("button")?.textContent === "Retry preview",
+           "temporary failure retains a valid login");
+    window.fetch = async () => new Response(JSON.stringify(refusal), {headers: {"X-Ticket-Offer-Limit": "1"}});
+    await send("/ask", {});
+    assert(ticket.textContent.includes("10 minutes") && !ticket.querySelector("button"),
+           "offer capacity explains the wait without showing an action");
+    let loseConfirm;
+    let statusCalls = 0;
+    window.fetch = async (_, options) => {
+      const {action} = JSON.parse(options.body);
+      if (action === "confirm") return new Promise((_, reject) => { loseConfirm = reject; });
+      if (action === "status") statusCalls++;
+      return reply({state: "pending", receipt: first, title: "Fixture", destination: "Mock"});
+    };
+    await review("fixture", latest);
+    const confirmation = ticket.querySelector("button").onclick();
+    await lookup(first);
+    assert(statusCalls === 0 && historyPanel.textContent.includes("in progress"),
+           "do not show a pending snapshot during confirmation");
+    loseConfirm(new Error("offline"));
+    await confirmation;
+    assert(!historyPanel.textContent && ticket.textContent.includes("Outcome unavailable"),
+           "interrupted confirmation clears the in-progress status");
+    window.fetch = async () => reply({state: "success", receipt: first, item: "MOCK-A"});
+    await lookup(first);
+    assert(historyPanel.textContent.includes("MOCK-A"), "status can recover after a lost reply");
+    historyPanel.querySelector("button").click();
+    assert(!historyPanel.textContent && !ticket.textContent && !receiptInput.value,
+           "dismissal clears matching receipt copies");
+    setAccount("E102");
+    question.value = "Draft";
+    const originalTime = Date.now;
+    try {
+      window.dispatchEvent(new PageTransitionEvent("pagehide", {persisted: true}));
+      window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+      assert(!form.hidden && question.value === "Draft", "recent navigation preserves a valid draft");
+      const lateReply = defer();
+      Date.now = () => originalTime() + 31 * 60 * 1000;
+      await lateReply();
+      assert(clean() && form.hidden, "a delayed reply cannot render after local expiry");
+      Date.now = originalTime;
+      setAccount("E102");
+      window.fetch = () => new Promise(resolve => { resolveStatus = resolve; });
+      const delayedStatus = lookup(first);
+      Date.now = () => originalTime() + 31 * 60 * 1000;
+      resolveStatus(reply({state: "success", item: "MOCK-A", receipt: first}));
+      await delayedStatus;
+      assert(form.hidden && !historyPanel.textContent, "late receipt stays hidden after expiry");
+      Date.now = originalTime;
+      setAccount("E102");
+      media.getUserMedia = () => new Promise(resolve => { grant = resolve; });
+      const beforeGrant = released;
+      const permission = mic.onclick();
+      Date.now = () => originalTime() + 31 * 60 * 1000;
+      grant(stream);
+      await permission;
+      assert(form.hidden && released > beforeGrant && cancelRecording.hidden,
+             "late microphone permission releases the stream after expiry");
+      Date.now = originalTime;
+      setAccount("E102");
+      question.value = "Draft";
+      Date.now = () => originalTime() + 31 * 60 * 1000;
+      window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+      assert(form.hidden && !login.hidden && !question.value, "returning after expiry requires sign-in");
+    } finally {
+      Date.now = originalTime;
+    }
     return "PASS " + checks + " browser assertions";
   } finally {
     clearResult();

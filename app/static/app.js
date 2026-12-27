@@ -11,12 +11,15 @@ const cancelRecording = document.querySelector("#cancel-recording");
 const ask = document.querySelector("#ask");
 const nextStep = document.querySelector("#next-step");
 const welcome = document.querySelector(".welcome");
-const speech = window.speechSynthesis;
+let speech;
+try { speech = window.speechSynthesis; } catch { /* Playback is optional. */ }
 let latest = 0;
-let recorder;
+let finishRecording;
 let discardRecording;
 let pending;
 let expiry;
+let expiresAt = 0;
+const sessionDuration = 30 * 60 * 1000;
 
 function setWaiting(waiting) {
   ask.disabled = question.readOnly = waiting;
@@ -29,6 +32,7 @@ function setWaiting(waiting) {
 function clearResult() {
   latest++;
   ticket.replaceChildren();
+  ticketReceipt = undefined;
   historyPanel.replaceChildren();
   historyReceipt = undefined;
   receiptInput.value = "";
@@ -39,10 +43,10 @@ function clearResult() {
   pending = undefined;
   discardRecording?.();
   discardRecording = undefined;
-  recorder = undefined;
+  finishRecording = undefined;
   mic.textContent = "Record question";
   cancelRecording.hidden = true;
-  speech?.cancel();
+  try { speech?.cancel(); } catch { /* Keep the form usable if audio fails. */ }
   transcript.textContent = "";
   output.replaceChildren();
   nextStep.replaceChildren();
@@ -53,6 +57,7 @@ function clearResult() {
 
 function setAccount(employee) {
   clearTimeout(expiry);
+  expiresAt = employee ? Date.now() + sessionDuration : 0;
   clearResult();
   recovery.hidden = !employee;
   saved.replaceChildren();
@@ -66,7 +71,7 @@ function setAccount(employee) {
   dialog.close();
   if (employee) {
     question.focus();
-    expiry = setTimeout(() => setAccount(null), 1800000);
+    expiry = setTimeout(() => setAccount(null), sessionDuration);
   } else {
     login.focus();
     output.textContent = "Your session ended. Sign in again to ask a question.";
@@ -85,7 +90,8 @@ function render(result, spoken) {
   if (unclearRecording) {
     output.append(" Try typing your question. For your own leave balance, you can say “How many leave days do I have left?”");
   }
-  if (unclearRecording || result.status === "insufficient_evidence") {
+  const tryTyping = spoken && ["clarify", "out_of_scope"].includes(result.status);
+  if (tryTyping || result.status === "insufficient_evidence") {
     button(nextStep, spoken ? "Type question" : "Edit question", () => {
       question.focus();
       nextStep.replaceChildren();
@@ -146,11 +152,17 @@ async function send(path, body) {
       headers: {"Content-Type": spoken ? body.type : "application/json"},
       body: spoken ? body : JSON.stringify(body)
     });
-    const result = await response.json();
     if (request !== latest) return;
     if (response.status === 401) return setAccount(null);
-    if (!response.ok) {
-      output.textContent = result.detail || "The helpdesk couldn’t process your request. Try again.";
+    const result = await response.json().catch(error => {
+      if (controller.signal.aborted) throw error;
+      return null;
+    });
+    if (!signingIn) checkExpiry();
+    if (request !== latest) return;
+    if (!response.ok || !result) {
+      output.textContent = typeof result?.detail === "string" ? result.detail :
+        "The helpdesk couldn’t process your request. Try again.";
       offerRetry();
     } else if (signingIn) {
       voiceNote.hidden = response.headers?.get("X-Voice-Available") !== "0";
@@ -160,6 +172,9 @@ async function send(path, body) {
       if (result.status === "unavailable") offerRetry();
       const offer = response.headers?.get("X-Ticket-Offer");
       if (offer) button(ticket, "Review ticket", () => review(offer, request), true);
+      else if (response.headers?.get("X-Ticket-Offer-Limit") === "1") {
+        ticket.textContent = "Ticket review limit reached. Ask again in 10 minutes. You can still check saved receipts.";
+      }
     }
   } catch {
     if (request === latest) {
@@ -177,11 +192,44 @@ async function send(path, body) {
   }
 }
 
-mic.onclick = async () => {
-  if (recorder?.state === "recording") {
-    recorder.stop();
-    return;
+// Stereo float PCM can exceed 5 MiB before the recording timer fires.
+// Resample the entire clip locally at Whisper's rate, preserving all channels.
+async function compactRecording(blob) {
+  const rate = 16000;
+  const context = new OfflineAudioContext(1, 1, rate);
+  const buffer = await context.decodeAudioData(await blob.arrayBuffer());
+  const channels = buffer.numberOfChannels;
+  const stride = channels * 2;
+  const bytes = buffer.length * stride;
+  const wav = new DataView(new ArrayBuffer(44 + bytes));
+  const tag = (offset, name) => {
+    for (let i = 0; i < name.length; i++) wav.setUint8(offset + i, name.charCodeAt(i));
+  };
+  tag(0, "RIFF");
+  wav.setUint32(4, 36 + bytes, true);
+  tag(8, "WAVEfmt ");
+  wav.setUint32(16, 16, true);
+  wav.setUint16(20, 1, true);
+  wav.setUint16(22, channels, true);
+  wav.setUint32(24, rate, true);
+  wav.setUint32(28, rate * stride, true);
+  wav.setUint16(32, stride, true);
+  wav.setUint16(34, 16, true);
+  tag(36, "data");
+  wav.setUint32(40, bytes, true);
+  for (let ch = 0; ch < channels; ch++) {
+    const samples = buffer.getChannelData(ch);
+    for (let i = 0; i < samples.length; i++) {
+      const value = Math.round(samples[i] * 32768);
+      wav.setInt16(44 + i * stride + ch * 2, Math.max(-32768, Math.min(32767, value)), true);
+    }
   }
+  return new Blob([wav.buffer], {type: "audio/wav"});
+}
+
+mic.onclick = async () => {
+  if (finishRecording) return finishRecording();
+  let current;
   const request = clearResult();
   let stream;
   let timer;
@@ -192,7 +240,9 @@ mic.onclick = async () => {
     stream = undefined;
   };
   discardRecording = () => {
-    if (recorder?.state === "recording") recorder.stop();
+    try {
+      if (current?.state === "recording") current.stop();
+    } catch { /* Still release the microphone if the browser cannot finish encoding. */ }
     stopCapture();
     chunks.length = 0;
   };
@@ -201,21 +251,65 @@ mic.onclick = async () => {
   output.textContent = "Allow microphone access to record your question.";
   try {
     stream = await navigator.mediaDevices.getUserMedia({audio: true});
+    checkExpiry();
     if (request !== latest) return stopCapture();
-    const current = recorder = new MediaRecorder(stream);
+    // Keep rapid consonants and digit boundaries lossless where supported.
+    const pcm = "audio/webm;codecs=pcm";
+    if (MediaRecorder.isTypeSupported?.(pcm) && window.OfflineAudioContext) {
+      try { current = new MediaRecorder(stream, {mimeType: pcm}); }
+      catch { /* Some devices only support the default encoder. */ }
+    }
+    current ??= new MediaRecorder(stream);
     current.ondataavailable = event => {
       if (request === latest) chunks.push(event.data);
     };
-    current.onstop = () => {
+    current.onstop = async () => {
       stopCapture();
-      if (request === latest) {
-        discardRecording = undefined;
-        send("/voice", new Blob(chunks, {type: current.mimeType}));
-      }
+      if (request !== latest) return;
+      let audio = new Blob(chunks, {type: current.mimeType});
       chunks.length = 0;
+      if (!audio.size) {
+        clearResult();
+        output.textContent = "No audio recorded. Try again or type your question.";
+        return;
+      }
+      if (audio.size > 5 * 1024 * 1024) {
+        mic.disabled = true;
+        timer = setTimeout(current.onerror, 8000);
+        try {
+          audio = await compactRecording(audio);
+        } catch {
+          current.onerror();
+          return;
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      checkExpiry();
+      if (request !== latest) return;
+      discardRecording = undefined;
+      send("/voice", audio);
     };
     current.onerror = () => {
       if (request === latest) {
+        clearResult();
+        output.textContent = "Recording failed. Type your question instead.";
+      }
+    };
+    finishRecording = () => {
+      if (request !== latest || mic.disabled) return;
+      mic.disabled = true;
+      output.textContent = "Finishing recording…";
+      clearTimeout(timer);
+      // Some encoders stop without sending the final data or stop event.
+      timer = setTimeout(() => {
+        if (request !== latest) return;
+        clearResult();
+        output.textContent = "Recording timed out. Try again or type your question.";
+      }, 8000);
+      try {
+        if (current.state === "recording") current.stop();
+      } catch {
         clearResult();
         output.textContent = "Recording failed. Type your question instead.";
       }
@@ -224,9 +318,7 @@ mic.onclick = async () => {
     mic.disabled = false;
     mic.textContent = "Stop and ask";
     output.textContent = "Listening… Recording stops after 29 seconds.";
-    timer = setTimeout(() => {
-      if (current.state === "recording") current.stop();
-    }, 29000);
+    timer = setTimeout(finishRecording, 29000);
   } catch {
     if (request === latest) {
       clearResult();
@@ -268,6 +360,13 @@ question.oninput = () => {
 };
 window.addEventListener("pagehide", clearResult);
 
+// Browsers can suspend timers in background tabs and the back/forward cache.
+function checkExpiry() {
+  if (expiresAt && Date.now() >= expiresAt) setAccount(null);
+}
+window.addEventListener("pageshow", checkExpiry);
+document.addEventListener("visibilitychange", checkExpiry);
+
 const ticket = document.querySelector("#ticket");
 const recovery = document.querySelector("#recovery");
 const receiptInput = document.querySelector("#receipt");
@@ -276,6 +375,8 @@ const saved = document.querySelector("#saved");
 const prefix = "helpdesk.receipt.";
 let lookupVersion = 0;
 let historyReceipt;
+let ticketReceipt;
+const changingReceipts = new Set();
 
 function invalidateLookup(receipt) {
   if (historyReceipt !== receipt) return;
@@ -308,6 +409,7 @@ function refreshSaved() {
 }
 
 async function ticketPost(body, timeout = 40000) {
+  const request = latest;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
   try {
@@ -315,8 +417,14 @@ async function ticketPost(body, timeout = 40000) {
       method: "POST", headers: {"Content-Type": "application/json", "X-Ticket-Action": "1"},
       signal: controller.signal, body: JSON.stringify(body), cache: "no-store"
     });
+    if (response.status === 401 && request === latest) {
+      setAccount(null);
+      output.textContent = "Your session ended. Sign in again and check the receipt before retrying a ticket.";
+    }
     if (!response.ok) throw new Error("Ticket request failed");
-    return await response.json();
+    const result = await response.json();
+    checkExpiry();
+    return result;
   } finally {
     clearTimeout(timer);
   }
@@ -328,7 +436,7 @@ function showOutcome(panel, data) {
     unknown: "Creation could not be verified. Contact support before trying again.",
     cancelled: "Ticket cancelled.", expired: "Preview expired. Ask your question again for a new preview.",
     rejected: "No ticket was sent. Ask again for a new preview.",
-    pending: "Waiting for confirmation. No ticket sent.",
+    pending: "Preview pending. Only the original preview can confirm it. If closed, wait up to five minutes for expiry.",
     success: "Ticket created. Reference"
   };
   const outcome = document.createElement("p");
@@ -350,7 +458,12 @@ function showOutcome(panel, data) {
   if (["success", "cancelled", "expired", "rejected"].includes(data.state)) {
     button(panel, "Dismiss receipt", () => {
       try { sessionStorage.removeItem(prefix + data.receipt); } catch {}
-      panel.replaceChildren();
+      if (ticketReceipt === data.receipt) {
+        ticket.replaceChildren();
+        ticketReceipt = undefined;
+      }
+      invalidateLookup(data.receipt);
+      if (receiptInput.value.trim() === data.receipt) receiptInput.value = "";
       refreshSaved();
     }, true);
   }
@@ -359,6 +472,12 @@ function showOutcome(panel, data) {
 async function lookup(receipt) {
   const version = ++lookupVersion;
   historyReceipt = receipt;
+  receiptInput.value = receipt;
+  receiptInput.setCustomValidity("");
+  if (changingReceipts.has(receipt)) {
+    historyPanel.textContent = "Ticket update in progress. Check again when it finishes.";
+    return;
+  }
   historyPanel.textContent = "Checking…";
   try {
     const data = await ticketPost({action: "status", receipt});
@@ -372,13 +491,17 @@ function checkReceipt() {
   receiptInput.setCustomValidity(receipt ? "" : "Enter the private code from your ticket preview.");
   if (receiptInput.reportValidity()) lookup(receipt);
 }
-receiptInput.oninput = () => receiptInput.setCustomValidity("");
+receiptInput.oninput = () => {
+  receiptInput.setCustomValidity("");
+  if (historyReceipt && receiptInput.value.trim() !== historyReceipt) invalidateLookup(historyReceipt);
+};
 receiptInput.onkeydown = event => {
   if (event.key === "Enter") checkReceipt();
 };
 document.querySelector("#lookup").onclick = checkReceipt;
 
 async function review(offer, request, repeat) {
+  ticketReceipt = undefined;
   ticket.textContent = "Preparing preview…";
   ticket.focus();
   try {
@@ -390,6 +513,7 @@ async function review(offer, request, repeat) {
       button(ticket, "Dismiss", () => ticket.replaceChildren(), true);
       return;
     }
+    ticketReceipt = data.receipt;
     if (data.state !== "pending") return showOutcome(ticket, data);
     const receipt = data.receipt;
     ticket.textContent = "Send to " + data.destination;
@@ -399,18 +523,21 @@ async function review(offer, request, repeat) {
     code.textContent = receipt;
     ticket.append(title, "Private receipt code for recovery", code);
     const change = async action => {
+      changingReceipts.add(receipt);
       invalidateLookup(receipt);
       ticket.textContent = "Checking ticket…";
       ticket.focus();
       try {
         const result = await ticketPost({action, offer, receipt});
         if (request !== latest) return;
-        invalidateLookup(receipt);
         showOutcome(ticket, result);
       } catch {
         if (request !== latest) return;
         ticket.textContent = "Outcome unavailable. Check ticket status before trying again.";
         ticket.append(code);
+      } finally {
+        changingReceipts.delete(receipt);
+        if (request === latest) invalidateLookup(receipt);
       }
     };
     const confirmTicket = button(ticket, "Create ticket", () => change("confirm"));

@@ -49,6 +49,15 @@ class FoundationTests(unittest.TestCase):
         self.assertNotIn("sensitive-marker", response.text)
         self.assertFalse(self.provider.mock_calls)
 
+    def test_question_length_feedback(self):
+        for question, hint in (("   ", "type or record"), ("x" * 2000 + "🌱", "2,000 characters")):
+            result = self.client.post("/ask", json={"question": question}).json()
+            self.assertEqual(result["status"], "clarify")
+            self.assertIn(hint, result["text"])
+            self.assertNotIn("employee reference", result["text"])
+            self.assertFalse(result["sources"])
+        self.provider.route.assert_not_called()
+
     def test_rejected_before_routing(self):
         for text in ("", "  \n", "a" * 2000 + "🌱", " " * 2000 + "x",
                      "How much leave do E102 and E10 have?",

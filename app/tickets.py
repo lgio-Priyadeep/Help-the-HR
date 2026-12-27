@@ -63,6 +63,7 @@ def issue(session, topic, response):
         if offer.expires <= now:
             offers.pop(key, None)
     if len(offers) >= 32:
+        response.headers["X-Ticket-Offer-Limit"] = "1"
         return
     handle = opaque()
     offers[handle] = Offer(topic, board.destination if board else MOCK, min(session.expiry, now + 600))

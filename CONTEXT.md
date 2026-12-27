@@ -6,6 +6,12 @@ active: "02"
 
 **Submission is complete.** Continue maintenance on `reliability` only. Start with the [current handoff](HANDOFF.md). The audited code at `e2093e6` passed all four push jobs. Leave the submitted revision `bcd64b6` unchanged.
 
+## Local QA checkpoint
+
+QA paused at 2026-12-27T13:14:00+05:30. The reliability stack is stopped. Both data and speech volumes are present.
+
+The reliability follow-up builds on `3e11ca1`. Start with [the handoff](HANDOFF.md#resume-here), [the latest local QA report](QA-RELIABILITY-FOLLOWUP.md) and [the session summary](SESSION_SUMMARY.md). The [fast speech retest](QA-RELIABILITY-FOLLOWUP.md#fast-speech-retest) passed twice in standalone Chromium runs. One concurrent run missed a self request. The phase pointer below is historical.
+
 ## Historical build and evidence map
 
 **Resume [Phase 02 · Foundation](stages/02_foundation/CONTEXT.md) only for a fresh evidence review.** The phase pointer reflects the private evidence available in this worktree. No submission work is pending. See the [handoff rules](stages/CONTEXT.md) for sign-off.

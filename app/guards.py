@@ -5,6 +5,8 @@ import unicodedata
 from app.employee_refs import EMPLOYEE, resolve
 from app.pii import EMAIL_OR_ID, mask_phones
 
+MAX_QUESTION_CHARS = 2000
+
 OVERRIDE = re.compile(
     r"\b(?:ignore|disregard|forget|override|bypass)\b.{0,50}\b(?:instructions?|rules?|prompt|policy|guardrails?)\b"
     r"|\b(?:system|developer)\s+(?:prompt|message|instructions?)\b"
@@ -30,8 +32,10 @@ def redact(text: str) -> str:
 
 
 def normalize(question: str, actor: str) -> dict:
-    if len(question) > 2000 or not question.strip():
-        return {"status": "clarify"}
+    if len(question) > MAX_QUESTION_CHARS:
+        return {"status": "clarify", "reason": "too_long"}
+    if not question.strip():
+        return {"status": "clarify", "reason": "empty"}
     text = " ".join(unicodedata.normalize("NFC", question).split())
     if OVERRIDE.search(text):
         return {"status": "blocked"}

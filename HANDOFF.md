@@ -4,17 +4,26 @@
 
 ## Resume here
 
+**QA paused at 2026-12-27T13:14:00+05:30.** No QA processes remain pending. Read the [session summary](SESSION_SUMMARY.md) and [local report](QA-RELIABILITY-FOLLOWUP.md). The follow-up changes on `reliability` build on `3e11ca1`. The QA report records local results. Check the current commit and its CI results separately. Keep external providers and ticket creation simulated unless explicitly authorized.
+
+1. Check `git status -sb` and `git rev-parse HEAD` here. Confirm the branch before launching or editing. Read the [context](CONTEXT.md) and keep the submitted worktree and GitHub main unchanged.
+2. The reliability stack was shut down after QA. Both named volumes were preserved. On resumption run `python3 -I start.py` here to rebuild and start the latest edits, then check `docker compose ps -a` and `http://127.0.0.1:8012/health`. Use local rules, the mock helpdesk and the existing pinned Whisper model.
+3. See the [fast speech retest](QA-RELIABILITY-FOLLOWUP.md#fast-speech-retest). Direct WAV and two consecutive standalone Chromium runs passed 9/9. One concurrent run scored 8/9. The self request at 175 words per minute returned clarification without a transcript or balance. If investigating further, compare standalone and concurrent runs of the unchanged speech suites. The cause of this intermittent miss is unknown. Keep the identification criteria intact. Physical microphone checks, non-PCM browsers and repeatability under load are open.
+4. The latest local build passed 123 Python tests, 11 acceptance cases and 60 browser assertions. The real-time lifecycle check was on an earlier image. Published CI and the workspace zip predate the local edits.
+
+## Earlier published QA baseline
+
 - Check `git status -sb` and `git rev-parse HEAD`. The audited application revision is `e2093e69e4c8789f3ca7458a06f18674404c86935e1ff2d68004414684b8dc4f` on GitHub.
 - The local app last passed sign-in, policy citation and private leave checks at http://127.0.0.1:8012/ with local rules, mock tickets and a verified Whisper model. Check `docker compose ps -a` and `/health` before assuming it is still running. Run `python3 -I start.py` here if needed. See the [runbook](RUNBOOK.md) for fresh setup.
 - The workspace parent contains `Help-the-HR-QA-e2093e6.md` and `Help-the-HR-reliability.zip`. Both cover the audited revision. The temporary audit stack was removed.
 
-## Latest QA
+## Published QA at e2093e6
 
 [GitHub Actions run 52003370845](https://github.com/lgio-Priyadeep/Help-the-HR/actions/runs/52003370845) passed native Windows and Ubuntu plus Linux Docker AMD64 and ARM64. Local checks passed 106 unit tests, 28 written scenarios, 31 Chromium assertions, nine synthetic speech cases, fresh startup and outage recovery. Each 100-confirmation concurrency run produced one ticket in its isolated fixture.
 
 The fixes cover policy and leave phrasing, per-port sessions, session expiry during queued requests, retryable citation outages, ticket readiness and timeouts, missing speech models and fast spoken employee references.
 
-No known failing checks remain. Windows Docker Desktop previously passed on an earlier revision. This revision still lacks physical Windows and macOS Docker Desktop verification, real microphone and playback checks and live provider testing. Pushes skip macOS at the user's request. Linux ARM64 does not verify Docker Desktop on macOS. Keep external providers simulated unless explicitly authorized.
+The checks performed on that revision passed. Windows Docker Desktop previously passed on an earlier revision. This revision still lacks physical Windows and macOS Docker Desktop verification, real microphone and playback checks and live provider testing. Pushes skip macOS at the user's request. Linux ARM64 does not verify Docker Desktop on macOS. Keep external providers simulated unless explicitly authorized.
 
 ## Historical notes from 22 December 2026
 

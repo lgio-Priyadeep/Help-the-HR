@@ -21,7 +21,7 @@ UNCERTAIN = re.compile(
     r"(?:manager|colleague|team|coworker|other employee))\b"
     r"|\bemployee\s+(?:id\s+)?\d+\b", re.I)
 SELF = re.compile(
-    r"\bmy (?:(?:own|remaining|available|current|annual|paid|personal) )*(?:leave|balances?|pto|vacation)\b"
+    r"\bmy (?:(?:own|remaining|unused|available|current|annual|paid|personal|sick|parental|bereavement|unpaid) )*(?:leave|balances?|pto|vacation)\b"
     r"|\b(?:leave|pto|vacation|balances?)(?: days)?(?: is| are)?(?: left| remaining| available)? "
     r"for (?:me|myself)\b"
     r"|\b(?:leave|pto|vacation|balances?)(?: days)? (?:do i have|have i got|can i use)\b"
@@ -34,8 +34,13 @@ JOINT = re.compile(
     rf"|\[employee\](?:['’]s)?\s*{CONJUNCTION}\s*{PRONOUN})", re.I)
 
 
+def leave_terms(text):
+    # Use PTO for matching only. The displayed transcript retains the original words.
+    return re.sub(r"\b(?:paid )?time[ -]off\b", "pto", text, flags=re.I)
+
+
 def resolve(text: str, actor: str) -> dict:
-    if INCOMPLETE.search(text) or (ID_CONTEXT.search(text) and UNCLEAR_ID.search(text)):
+    if INCOMPLETE.search(text) or (ID_CONTEXT.search(leave_terms(text)) and UNCLEAR_ID.search(text)):
         return {"status": "clarify"}
     targets = set()
     for match in EMPLOYEE.finditer(text):
@@ -46,7 +51,7 @@ def resolve(text: str, actor: str) -> dict:
         targets.add(employee)
 
     safe = EMPLOYEE.sub("[employee]", text)
-    for sentence in re.split(r"(?<=[.!?])\s+", safe):
+    for sentence in re.split(r"(?<=[.!?])\s+", leave_terms(safe)):
         if TOPIC.search(sentence):
             if UNCERTAIN.search(sentence):
                 return {"status": "clarify"}

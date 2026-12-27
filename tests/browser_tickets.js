@@ -46,7 +46,7 @@
   if (!reference?.startsWith("MOCK-")) throw Error("Separate ticket reference");
   release();
   await late;
-  if (historyPanel.textContent.includes("Waiting for confirmation")) throw Error("Stale pending status after success");
+  if (historyPanel.textContent) throw Error("Stale pending status after success");
   await send("/login", {});
   if (ticket.textContent || !savedHandles().includes(id)) throw Error("Reset");
   await lookup(id);

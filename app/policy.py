@@ -2,6 +2,8 @@ import re
 from html import escape
 
 from app.catalog import rank, ready, vector
+from app.deadline import remaining
+from app.employee_refs import leave_terms
 from app.guards import OVERRIDE
 
 SUSPECT = re.compile(
@@ -11,13 +13,30 @@ SUSPECT = re.compile(
 LEAVE = re.compile(r"\b(?:leave|pto|vacation)\b", re.I)
 PERSONAL = re.compile(r"\b(?:balances?|remaining|left|unused|my|mine|i have|for me)\b|\[employee\]", re.I)
 SCOPE = re.compile(r"\b(?:hr|it support|benefits?|reimburs\w*|expense\w*|monitor|salary|payroll|"
-                   r"vpn|virtual private network|mfa|2fa|multi[ -]?factor|password|laptop|security|"
+                   r"vpn|virtual private network|m\.?f\.?a|2fa|(?:multi|two)[ -]?factor|password|laptop|security|"
                    r"employee|company|workplace|holiday\w*|insurance|policy)\b", re.I)
+
+
+def strip_thanks(text):
+    return re.sub(r"[, .!?]+(?:thanks|thank you)[.!? ]*$", "", text)
+
+
+def policy_terms(text):
+    """Use the same policy wording for local retrieval and evidence checks."""
+    text = leave_terms(strip_thanks(text.lower())).replace("‑", "-").replace("‐", "-")
+    text = re.sub(r"\b(?:m\.f\.a|two[ -]factor authentication)\b", "mfa", text)
+    if re.search(r"\b(?:vpn|virtual private network)\b", text):
+        text = re.sub(r"\b(sign|log) (?:into|on to|onto)\b", r"\1 in to", text)
+        # MFA is part of VPN sign-in here. Keep standalone recovery requests intact.
+        text = re.sub(r"\b(with|using|through) (?:sso (?:and|&|[+]) )?(?:mfa|2fa|multi[ -]?factor authentication)\b",
+                      r"\1", text)
+    text = re.sub(r"\b(changed|changing|switched|replaced) phones\b", r"\1 phone", text)
+    return re.sub(r"\bi['’]ve (?=got a new phone\b|(?:changed|switched|replaced) phone\b)", "i have ", text)
 
 
 def applies(text, spec):
     # Fail closed on additional conditions the selected section doesn't cover.
-    text = re.sub(r"(?:my )?(?:(?:phone number|email(?: address)?) is )?\[redacted\]", "", text.lower())
+    text = re.sub(r"(?:my )?(?:(?:phone number|email(?: address)?) is )?\[redacted\]", "", policy_terms(text))
     text = re.sub(r"\bif (?:i am |i['’]m )?locked out\b", "locked out", text)
     for field in ("topic", "action", "condition"):
         if field in spec:
@@ -37,14 +56,18 @@ def publication(conn, catalog, providers, model):
 
 def retrieve(connection, catalog, providers, text):
     model = providers.profile_model()
+    remaining()
     with connection() as conn:
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         profile, cutoff = publication(conn, catalog, providers, model)
         if cutoff is None:
             return None
+        remaining()
         query = vector(providers.embed(text))
+        remaining()
         if providers.profile_model() != model:
             return None
+        remaining()
         hits = rank(conn, catalog, profile, query, cutoff)
         return {key: catalog.docs[key][-1] for key in hits}
 
@@ -61,7 +84,7 @@ TICKET_PATTERNS = {
 
 
 def resolve_policy(text, providers, catalog, connection):
-    if LEAVE.search(text):
+    if LEAVE.search(leave_terms(text)):
         if PERSONAL.search(text):
             return {"status": "clarify"}
     elif not SCOPE.search(text.replace("[employee]", "")):
@@ -81,6 +104,7 @@ def resolve_policy(text, providers, catalog, connection):
     trusted = all(k in catalog.docs and catalog.docs[k][-1] == v for k, v in passages.items())
     if not trusted or any(applies(text, catalog.manifest[catalog.docs[k][0]]) for k in passages):
         gap = abstain
+    remaining()
     evidence = providers.select(text, passages)
     if not isinstance(evidence, dict) or set(evidence) != {"chunk_id", "quote"}:
         return abstain

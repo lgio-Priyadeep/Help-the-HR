@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, Mock, patch
 import httpx
 
 from app.catalog import Catalog, vector
+from app.deadline import question_budget
 from app.graph import build_graph
 from app.providers import EMBEDDERS, MODELS, ROUTING, create_providers
 from tests.test_leave import OK, QUESTION, YEAR
@@ -154,6 +155,42 @@ class AdapterTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         provider.embed("fixture query")
                 self.assertEqual(len(requests), len(invalid))
+
+    def test_interrupted_routing_and_next_question(self):
+        failure = None
+
+        def respond(request):
+            if failure == "disconnect":
+                raise httpx.RemoteProtocolError("fixture disconnect")
+            if failure == "incomplete":
+                return httpx.Response(200, content=b'{"incomplete":')
+            if failure is not None:
+                return httpx.Response(failure, json={"detail": "fixture"})
+            return httpx.Response(200, json=structured_response(name, {"intent": "leave"}))
+
+        requests = self.capture(respond)
+        state = {"actor": "E102", "question": "How much time off do I have left?"}
+        for name in MODELS:
+            lookup = Mock(return_value={"structuredContent": OK})
+            graph = build_graph(provider_for(name), lookup=lookup)
+            for error in (429, 503, "disconnect", "incomplete"):
+                with self.subTest(provider=name, error=error):
+                    failure = error
+                    requests.clear()
+                    lookup.reset_mock()
+                    with question_budget(0.9):
+                        result = graph.invoke(state)["answer"]
+                    self.assertEqual(result.status, "unavailable")
+                    self.assertFalse(result.sources)
+                    lookup.assert_not_called()
+                    self.assertEqual(len(requests), 1)
+                    self.assertLessEqual(requests[0].extensions["timeout"]["read"], 0.9)
+                    failure = None
+                    result = graph.invoke(state)["answer"]
+                    self.assertEqual(result.status, "answered")
+                    lookup.assert_called_once_with("E102", "E102", YEAR)
+                    self.assertEqual(len(requests), 2)
+                    self.assertEqual(requests[0].url, requests[1].url)
 
     def test_shared_guardrails_through_each_adapter(self):
         catalog = Catalog()

@@ -5,6 +5,7 @@ from unittest.mock import patch
 import httpx
 
 from app.catalog import CALIBRATION, Catalog
+from app.deadline import question_budget
 from app.graph import build_graph
 from app.providers import create_providers
 
@@ -65,6 +66,15 @@ class GeminiRecovery(unittest.TestCase):
                 with self.assertRaises(httpx.HTTPStatusError):
                     self.client.post("gemini", "/model:embedContent")
                 self.assertEqual(post.call_count, count)
+
+    @patch("time.sleep")
+    def test_request_deadline_shortens_retry_window(self, sleep):
+        with question_budget(0.5), patch("httpx.post", return_value=reply(503)) as post:
+            with self.assertRaises(httpx.TimeoutException):
+                self.client.post("gemini", "/model:generateContent")
+            self.assertLessEqual(post.call_args.kwargs["timeout"], 0.5)
+            post.assert_called_once()
+            sleep.assert_not_called()
 
     @patch("time.sleep")
     def test_no_retry_after_budget(self, sleep):
