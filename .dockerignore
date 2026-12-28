@@ -5,11 +5,13 @@
 !app/static/index.html
 !app/static/app.js
 !app/static/staff.js
+!app/static/practice.js
 !app/static/style.css
 !app/static/lookout.svg
 !db/*.py
 !db/*.sql
 !tests/*.py
+!_tools/import_policy.py
 !policies/manifest.json
 !policies/*/*.md
 !mcp_server/*.py

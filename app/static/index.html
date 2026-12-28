@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Employee helpdesk</title>
-  <link rel="stylesheet" href="/static/style.css?v=lookout5">
-  <script src="/static/app.js?v=reliability8" defer></script>
-  <script src="/static/staff.js?v=1" defer></script>
+  <link rel="stylesheet" href="/static/style.css?v=lookout6">
+  <script src="/static/app.js?v=reliability9" defer></script>
+  <script src="/static/staff.js?v=2" defer></script>
+  <script src="/static/practice.js?v=1" defer></script>
 </head>
 <body>
   <header class="wrap">
@@ -23,7 +24,8 @@
     <section class="welcome">
       <div class="wrap">
         <h1>Ask HR and IT</h1>
-        <p class="intro">Check your leave balance, find a policy or get help with work tools.</p>
+        <p class="intro">Plan time off, check a policy or track a support request.</p>
+        <button id="begin">Start guided tour <span aria-hidden="true">→</span></button>
         <div class="access">
           <label for="staff-key">Staff sign-in key</label>
           <div class="actions">
@@ -36,6 +38,21 @@
       </div>
     </section>
     <div class="wrap workspace">
+      <section id="onboarding" aria-labelledby="explore">
+        <h2 id="explore">Explore a role</h2>
+        <p>Switch roles as you go. Practice records are fictional and last only for this session.</p>
+        <div class="roles">
+          <button data-role="employee"><strong>Employee</strong><span>Mira Shah · Design</span>Request time off →</button>
+          <button data-role="manager"><strong>Manager</strong><span>Jon Bell · Team lead</span>Review team requests →</button>
+          <button data-role="hr"><strong>HR</strong><span>Ava Roy · People operations</span>Work the support queue →</button>
+        </div>
+      </section>
+      <section id="practice" hidden>
+        <div class="staff-bar"><strong>Practice workspace</strong><button class="secondary" id="sync">Refresh</button></div>
+        <div id="switcher" class="actions" aria-label="Switch practice role"></div>
+        <p id="practice-error" role="alert"></p>
+        <div id="workspace-view"></div>
+      </section>
       <section id="staff" hidden aria-labelledby="staff-title">
         <div class="staff-bar">
           <h2 id="staff-title">Annual leave</h2>
@@ -73,15 +90,21 @@
         <button id="lookup" type="button">Check status</button>
         <div id="saved"></div><div id="history" aria-live="polite"></div>
       </details>
+      <details id="diagnostics">
+        <summary>Setup and service checks</summary>
+        <div id="checks" aria-live="polite"></div>
+        <button id="recheck" class="secondary">Check again</button>
+      </details>
       <details id="library">
         <summary>Browse policies and guides</summary>
         <label for="filter">Search titles and text</label>
-        <input type="search" id="filter" autocomplete="off" placeholder="Try leave, VPN or phone">
+        <input type="search" id="filter" autocomplete="off" placeholder="Try payroll, remote work or VPN">
         <p id="matches" class="note" aria-live="polite"></p>
         <div id="documents"></div>
       </details>
       <section class="examples">
         <h2>Common questions</h2>
+        <button type="button">When is payday and how do I download my payslip?</button>
         <button type="button">How many leave days do I have left?</button>
         <button type="button">How do I connect to the company VPN?</button>
         <button type="button">I got a new phone. How do I reset MFA?</button>

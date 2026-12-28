@@ -6,6 +6,7 @@ import httpx
 
 from app.catalog import CALIBRATION, Catalog
 from app.providers import create_providers
+from app.handbook import Handbook
 
 PARAPHRASE = "How many days of annual leave do full-time staff get each year?"
 MONITOR = "Does the company reimburse a second home-office monitor?"
@@ -50,7 +51,12 @@ if __name__ == "__main__":
         for guide in guides:
             assert guide["body"] in client.get(guide["link"]).raise_for_status().text
         entries = [item for item in entries if item["domain"] != "Guide"]
-        assert [item["link"] for item in entries] == [f"/policies/{key}" for key in catalog.ids]
+        docs = list(Handbook().live.values())
+        assert len(docs) >= 27
+        assert [item["link"] for item in entries] == [f"/policies/{key}" for key in catalog.ids + [d.key for d in docs]]
+        for doc in docs:
+            from html import escape
+            assert escape(doc.body) in client.get(doc.entry()["link"]).raise_for_status().text
         for item, key in zip(entries, catalog.ids):
             assert item["body"] == catalog.docs[key][-1]
             assert client.get(item["link"]).is_success

@@ -15,9 +15,23 @@ Run from a fresh checkout of `reliability`. The launcher creates a private `.env
 | Windows PowerShell | `py -3.12 -I start.py` | `py -3.12 -I start.py --stop` |
 | Linux or macOS | `python3 -I start.py` | `python3 -I start.py --stop` |
 
-Open the URL printed by the launcher, usually [the helpdesk on port 8012](http://127.0.0.1:8012/). On first run it checks Docker and tries ports 8012 through 8021 in order. An explicit `--port` must be available. Later runs keep the saved port. Choose **Try sample E102**. Ask “How do I connect to the company VPN?” and “What is my leave balance?” You should see a clickable policy section and 12 days from Employee leave records.
+Open the URL printed by the launcher, usually [the helpdesk on port 8012](http://127.0.0.1:8012/). On first run it checks Docker and tries ports 8012 through 8021 in order. An explicit `--port` must be available. Later runs keep the saved port. Choose **Start guided tour** to run through the employee, manager and HR roles without setting up accounts. **Setup and service checks** shows service readiness, the active provider and the availability of staff accounts, tickets and speech.
 
-**Browse policies and guides** searches three bundled policy sections and five helpdesk guides without signing in. Try “phone” to find MFA recovery. Search runs in your browser and opens versioned citations in a separate tab. You can also open it from a “No matching policy” answer.
+### Walk through a request
+
+1. As Mira, choose **Plan a day off**. Try “Can I take next Friday off?” followed by “Make it Thursday and Friday instead.” **Review dates** fills the form. **Request leave** asks you to confirm before submitting.
+2. Switch to Jon to approve the request. Return to Mira, check the updated balance and request a second monitor.
+3. Switch to Ava in HR, choose **Start work** and resolve the ticket. Switch back to the employee to check the outcome.
+
+The walkthrough uses isolated, fictional records and a rolling 90-day calendar. Starting directly as a manager or HR reviewer provides a pending example. Switching roles preserves this workspace and clears conversation context. A new walkthrough starts fresh. It has no staff database writes or external ticket delivery. For persistent records use [staff accounts](#use-staff-accounts).
+
+### Ask the assistant
+
+Try “When is payday and how do I download my payslip?” or “How do I submit expenses?” followed by “Who approves it?” The assistant keeps the latest handbook topic or proposed dates in the active session. Say “Start over” to clear them. It handles up to three independent public questions when at least one matches the handbook. Unsupported parts are flagged. Chat cannot approve requests or submit forms.
+
+For a sample that uses the private MCP service, choose **Try sample E102**. Ask “How do I connect to the company VPN?” and “What is my leave balance?” You should see a clickable policy section and 12 days from Employee leave records.
+
+**Browse policies and guides** searches 33 synthetic policies and five helpdesk guides without signing in. Try “phone” to find MFA recovery. Search runs in your browser and opens versioned citations in a separate tab. You can also open it from a “No matching policy” answer.
 
 **Local mode** uses the reviewed catalog’s topic rules, a PostgreSQL vector index, exact policy excerpts and the private MCP leave service. It requires no API key or inference server. It handles a narrower vocabulary than a language model. It declines unsupported questions and never switches providers on failure. Ticket creation defaults to the local mock. Speech input needs the [optional Whisper files](#voice).
 
@@ -25,6 +39,24 @@ Open the URL printed by the launcher, usually [the helpdesk on port 8012](http:/
 - Later runs preserve `.env`. Edit its `APP_PORT` or `HELPDESK_MODELS` to change settings. Keep the generated project name and credentials. Never copy another checkout’s `.env` or share its database volume.
 - The launcher ignores inherited project and provider overrides. Direct Compose commands honor shell variables. Use a clean shell for those commands.
 - If startup fails, see [recovery checks](RUNBOOK.md#startup-recovery). The launcher also works with a configured provider. Hosted indexing may use quota.
+
+## Publish a reviewed handbook section
+
+The original three policy sections use the calibrated vector index. The 30 additional handbook sections use reviewed search phrases and local wording rules. Related sections are suggestions when an answer cannot be verified. With the optional Ollama provider, staff and E102 can also use the local model to select an exact excerpt from related handbook sections. Practice mode always uses local rules.
+
+Prepare a UTF-8 Markdown file with four blocks separated by blank lines. Use HR or IT on the second line of content. Include alternate questions separated by vertical bars, then a single paragraph of reviewed public material. For example, save the following as `commute.md` outside the checkout.
+
+```md
+# Commuter pass
+
+HR
+
+commuter pass|how do I get a bus pass|monthly travel pass
+
+Ask Facilities for a monthly travel pass before the first working day of the month.
+```
+
+Run `python3 -I _tools/import_policy.py handbook-commute v1 ../commute.md` and restart with the launcher. On Windows use `py -3.12`. Inspect the citation and commit the generated Markdown to distribute it. Use v2 for revisions and keep the old files. The largest version number is active. The indexer rejects changes to an already published version. The importer checks formatting and collisions, so an operator must still verify content, privacy and accuracy before importing. Only use synthetic examples here.
 
 ## Use staff accounts
 

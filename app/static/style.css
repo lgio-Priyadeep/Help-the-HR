@@ -220,3 +220,27 @@ dialog .actions { margin-top: 24px; }
   .welcome .wrap { grid-template-columns: minmax(0,1fr); }
   #logout { padding-inline: 4px; }
 }
+
+#begin { margin-bottom: 22px; }
+#onboarding, #practice { padding-block: 28px 8px; }
+#onboarding > p { color: var(--muted); margin: 6px 0 18px; }
+.roles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.roles button { background: var(--paper); border: 1px solid var(--line); text-align: left; color: var(--action); padding: 20px; }
+.roles button:hover:enabled { background: var(--sky); border-color: var(--action); }
+.roles strong, .roles span { display: block; color: var(--ink); font-size: 1.25rem; }
+.roles span { margin: 4px 0 18px; font-size: .94rem; color: var(--muted); }
+#diagnostics { margin-top: 16px; }
+#diagnostics + #library { margin-top: 0; }
+#checks { padding: 16px; background: var(--sky); border-radius: var(--radius); }
+#practice article { padding: 14px 0; border-bottom: 1px solid var(--line); }
+#practice article button { margin-top: 10px; }
+#practice-error:not(:empty) { padding: 12px 0; }
+.lesson { background: var(--sky); border-left: 4px solid var(--action); border-radius: var(--radius); padding: 20px; margin-top: 20px; }
+.lesson h2 { margin: 6px 0; }
+.lesson button { margin-top: 14px; }
+#switcher button { flex: 1; padding-inline: 8px; }
+@media(max-width: 740px) {
+  .roles { grid-template-columns: 1fr; }
+  .roles span { margin-bottom: 6px; }
+  #switcher { gap: 2px; }
+}

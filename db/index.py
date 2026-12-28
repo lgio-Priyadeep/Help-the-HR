@@ -3,6 +3,7 @@ import httpx
 
 from app.catalog import MAX_VECTOR_NORM, MIN_VECTOR_NORM, Catalog, rank, ready, vector
 from app.providers import create_providers
+from app.handbook import Handbook
 from db.migrate import connect
 
 
@@ -69,6 +70,8 @@ if __name__ == "__main__":
     print(providers, catalog.digest)
     try:
         with connect("migrator", "MIGRATION_PASSWORD") as conn:
+            for doc in Handbook().versions:
+                save_document(conn, doc.key, doc.record())
             cutoff = publish(conn, catalog, providers, calls)
         print("Published", catalog.ids, cutoff)
     except Exception as exc:

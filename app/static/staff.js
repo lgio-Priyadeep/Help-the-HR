@@ -25,12 +25,15 @@ function staffSession(employee, tab) {
   staff.removeAttribute("aria-busy");
   byId("refresh").disabled = false;
   logout.hidden = !employee;
-  staff.hidden = !tab;
+  staff.hidden = !tab || employee === "sample";
+  byId("onboarding").hidden = Boolean(employee);
+  byId("practice").hidden = employee !== "sample";
+  resetPractice();
   recent.open = requests.open = false;
   keyField.value = "";
   byId("access-error").textContent = "";
   for (const panel of [message, ledger, list, ticketList]) panel.replaceChildren();
-  if (tab) updateDesk();
+  if (tab && employee !== "sample") updateDesk();
 }
 
 async function staffPost(path, body) {

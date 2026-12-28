@@ -82,13 +82,14 @@ jobs:
       - run: docker compose exec -T app python -m tests.policy_live
       - run: |
           stamp=$(docker compose exec -T mcp python -c 'from tests.leave_live import timestamp; print(timestamp().isoformat())')
-          docker compose exec -T app python -m tests.acceptance_live --leave-timestamp "$stamp"
+          docker compose exec -T app python -m tests.acceptance_live 0 1 2 3 4 5 6 7 8 9 10 --leave-timestamp "$stamp"
       - run: python -I _tools/check_staff.py --disposable
       - name: Test browser sign-in, interrupted submission and manager approval
         if: matrix.arch == 'amd64'
         run: |
           npm install --no-save --package-lock=false playwright-core@1.58.2
           npx --no-install playwright-core install --with-deps chromium
+          node tests/browser_practice.cjs http://127.0.0.1:8012
           node tests/browser_staff.cjs http://127.0.0.1:8012 --disposable
       - run: |
           docker compose stop mcp

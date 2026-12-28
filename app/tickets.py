@@ -41,6 +41,9 @@ class Session:
     lock: Lock = field(default_factory=Lock)
     offers: dict = field(default_factory=dict)
     tab: str = ""
+    context: dict = field(default_factory=dict)
+    turn: int = 0
+    tour: object | None = None
 
     def __getitem__(self, index):
         return (self.actor, self.expiry)[index]

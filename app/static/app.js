@@ -63,7 +63,7 @@ function setAccount(employee, tab = "") {
   clearTimeout(expiry);
   expiresAt = employee ? Date.now() + sessionDuration : 0;
   clearResult();
-  recovery.hidden = !employee;
+  recovery.hidden = !employee || employee === "sample";
   saved.replaceChildren();
   if (employee && !tab) refreshSaved();
   welcome.hidden = login.hidden = Boolean(employee);
@@ -87,7 +87,7 @@ function render(result, spoken) {
   output.textContent = result.text;
   if (result.status === "insufficient_evidence") {
     const heading = document.createElement("h2");
-    heading.textContent = "No matching policy";
+    heading.textContent = result.sources.length ? "Only partially verified" : "No matching policy";
     output.prepend(heading);
     button(nextStep, "Browse policies", () => {
       library.open = true;
@@ -107,6 +107,11 @@ function render(result, spoken) {
   }
   let privateAnswer = false;
   for (const source of result.sources) {
+    if (source.label === "Leave planner" && source.starts && source.ends) {
+      privateAnswer = true;
+      button(nextStep, "Review dates", () => reviewDates(source));
+      continue;
+    }
     if (source.label === "Employee leave records" && source.updated_at) {
       privateAnswer = true;
       const detail = document.createElement("div");
@@ -581,7 +586,7 @@ function showGuide(example = "") {
   draft.textContent = example;
   document.querySelector("#instructions").textContent = example
     ? "You can edit this question before sending it. The demo uses fictional employee records."
-    : "Use your staff key or the E102 sample account to type or record an HR or IT question. Check the sources below your answer. If a ticket is offered, review it and confirm before it’s created.";
+    : "Start the guided tour or sign in with a staff key. Ask about payroll, expenses or time off. Try “Can I take next Friday off?” and then “Make it Thursday and Friday instead.” Check the sources below your answer. If a ticket is offered, review it and confirm before it’s created.";
   proceed.hidden = login.hidden || login.disabled;
   dialog.showModal();
 }

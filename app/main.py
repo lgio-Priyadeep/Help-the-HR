@@ -20,7 +20,8 @@ from langsmith import tracing_context
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import guides, voice, tickets, workflow
+from app import conversation, guides, tour, voice, tickets, workflow
+from app.handbook import Handbook
 from app.deadline import question_budget
 from app.graph import Answer, build_graph
 from app.leave import make_lookup
@@ -40,6 +41,7 @@ async def lifespan(app):
     app.state.voice_slot = asyncio.Lock()
     app.state.providers = create_providers()
     app.state.catalog = Catalog()
+    app.state.handbook = Handbook()
     app.state.graph = build_graph(app.state.providers, policy_connection, make_lookup())
     tickets.configured()
     app.state.ticket_slots = asyncio.Semaphore(128)
@@ -124,7 +126,8 @@ def library():
     # Same public material as the citation pages. Keep browsing independent of inference.
     return [{"title": title, "domain": domain, "version": version, "section": anchor.capitalize(),
              "body": body, "link": f"/policies/{key}"}
-            for key, (_, version, title, domain, _, _, anchor, body) in app.state.catalog.docs.items()] + list(guides.entries())
+            for key, (_, version, title, domain, _, _, anchor, body) in app.state.catalog.docs.items()] + [
+                 doc.entry() for doc in app.state.handbook.live.values()] + list(guides.entries())
 
 
 @app.get("/policies/{slug}/{version}", response_class=HTMLResponse)
@@ -153,7 +156,7 @@ async def login(request: Request, response: Response):
     return await begin_session(request, response, "E102")
 
 
-async def begin_session(request, response, actor):
+async def begin_session(request, response, actor, practice=None):
     sessions = request.app.state.sessions
     now = monotonic()
     for key, session in list(sessions.items()):
@@ -168,7 +171,7 @@ async def begin_session(request, response, actor):
         await run_in_threadpool(invalidate)
     token = secrets.token_urlsafe(32)
     tab = secrets.token_urlsafe(24) if actor != "E102" else ""
-    sessions[token] = tickets.Session(actor, monotonic() + SESSION_SECONDS, tab=tab)
+    sessions[token] = tickets.Session(actor, monotonic() + SESSION_SECONDS, tab=tab, tour=practice)
     if tab:
         response.headers["X-Staff-Tab"] = tab
     response.set_cookie(session_cookie(request), token, max_age=SESSION_SECONDS,
@@ -191,11 +194,25 @@ def active_session(request: Request):
     return session
 
 
-def finish(request, session, response, result):
+def finish(request, session, response, result, turn):
     if active_session(request) is not session:
         raise HTTPException(401, "Please sign in.")
     response.headers["Cache-Control"] = "no-store"
-    tickets.issue(session, result.get("ticket_topic"), response)
+    if turn == session.turn:
+        session.context = result.get("context", {})
+    elif session.tour:
+        raise HTTPException(409, "The practice view changed. Ask again.")
+    if session.tour is None:
+        tickets.issue(session, result.get("ticket_topic"), response)
+
+
+def converse(question, session):
+    try:
+        result = conversation.respond(question, session, app.state.handbook, app.state.catalog, run_question,
+                                      app.state.providers)
+    except psycopg.Error:
+        raise HTTPException(503, "Could not verify leave records. Please refresh.") from None
+    return result
 
 
 def run_question(question, actor):
@@ -217,13 +234,16 @@ async def bounded_question(callback, *args):
 async def ask(request: Request, response: Response, body: Question) -> Answer:
     session = active_session(request)
 
+    session.turn += 1
+    turn = session.turn
+
     def run_typed_question():
         if active_session(request) is not session:
             raise HTTPException(401, "Please sign in.")
-        return run_question(body.question, session.actor)
+        return converse(body.question, session)
 
     result = await bounded_question(run_typed_question)
-    finish(request, session, response, result)
+    finish(request, session, response, result, turn)
     return result["answer"]
 
 
@@ -232,6 +252,9 @@ async def spoken(request: Request, response: Response):
     session = active_session(request)
     token = request.cookies.get(session_cookie(request))
     sessions = request.app.state.sessions
+
+    session.turn += 1
+    turn = session.turn
 
     def require_same_session():
         if sessions.get(token) is not session or session[1] <= monotonic():
@@ -243,7 +266,7 @@ async def spoken(request: Request, response: Response):
             return run_question("", session[0])
         if not text.strip():
             raise HTTPException(422, "No speech detected. Check your microphone and record again, or type your question.")
-        return run_question(text, session[0])
+        return converse(text, session)
 
     data = bytearray()
     try:
@@ -277,7 +300,7 @@ async def spoken(request: Request, response: Response):
     finally:
         del samples
     result = await bounded_question(run_spoken_question, text)
-    finish(request, session, response, result)
+    finish(request, session, response, result, turn)
     # Only a normalized, successfully masked graph input may appear on screen.
     return {**result["answer"].model_dump(), "transcript": voice.display_transcript(result)}
 
@@ -309,6 +332,8 @@ class Status(TicketAction):
 @app.post("/tickets")
 async def ticket(request: Request, body: Annotated[Preview | Change | Status, Body(discriminator="action")]):
     session = active_session(request)
+    if session.tour:
+        raise HTTPException(403, "Use practice tickets.")
     require_local(request, "x-ticket-action")
     token = request.cookies[session_cookie(request)]
 
@@ -397,7 +422,7 @@ def staff(request: Request, response: Response,
           body: Annotated[View | Submission | Decision, Body(discriminator="action")]):
     require_local(request, "x-staff-action")
     session = active_session(request)
-    if not session.tab:
+    if not session.tab or session.tour:
         raise HTTPException(403, "Sign in with a staff account.")
     response.headers["Cache-Control"] = "no-store"
 
@@ -420,8 +445,42 @@ def staff(request: Request, response: Response,
                     except ValueError:
                         raise HTTPException(422, "Choose valid calendar dates.") from None
                 workflow.change(session.actor, body, check)
+                session.turn += 1
+                session.context = {}
                 data = {"saved": True}
             check()
             return data
     except psycopg.Error:
         raise HTTPException(503, "Service unavailable. Refresh your records before retrying.") from None
+
+
+@app.post("/practice/login")
+async def practice_login(request: Request, response: Response, body: tour.Select):
+    require_local(request, "x-staff-action")
+    practice = tour.Tour(body.role)
+    result = await begin_session(request, response, "sample", practice)
+    return dict(result, view=practice.view())
+
+
+@app.post("/practice")
+async def practice_action(request: Request, response: Response, body: tour.Action):
+    require_local(request, "x-staff-action")
+    session = active_session(request)
+    if session.tour is None:
+        raise HTTPException(403, "Start a practice session.")
+    response.headers["Cache-Control"] = "no-store"
+    view = session.tour.apply(body)
+    if body.action != "view":
+        session.turn += 1
+        session.context = {}
+    return view
+
+
+@app.get("/setup")
+def setup():
+    return JSONResponse(dict(policies=len(app.state.handbook.live) + len(app.state.catalog.ids),
+                             provider=app.state.providers.provider, voice=voice.available(),
+                             staff=bool(os.getenv("WORKFLOW_DB_PASSWORD")),
+                             tickets="disabled" if not os.getenv("TICKET_DB_PASSWORD") else
+                             "local" if os.getenv("TICKET_PROVIDER", "mock") == "mock" else "external"),
+                        headers={"Cache-Control": "no-store"})

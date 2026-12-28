@@ -9,6 +9,7 @@ COPY app/ app/
 COPY mcp_server/ mcp_server/
 COPY db/ db/
 COPY tests/ tests/
+COPY _tools/import_policy.py _tools/
 COPY policies/ policies/
 USER 10001
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log"]

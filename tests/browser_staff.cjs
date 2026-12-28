@@ -47,8 +47,11 @@ function create(id, ...args) {
     while ([0, 6].includes(day.getUTCDay())) day.setUTCDate(day.getUTCDate() + 1);
     const date = day.toISOString().slice(0, 10);
     if (date <= await first.getAttribute("max")) {
-      await first.fill(date);
-      await page.getByLabel("Last day").fill(date);
+      await page.fill("#question", "Request leave on " + date);
+      await page.click("#ask");
+      await page.getByRole("button", {name: "Review dates"}).click();
+      assert.equal(await first.inputValue(), date);
+      assert.equal(await page.getByLabel("Last day").inputValue(), date);
       // Lose the reply after the server commits, then recover without replay.
       let submits = 0;
       await page.route("**/staff", async route => {
