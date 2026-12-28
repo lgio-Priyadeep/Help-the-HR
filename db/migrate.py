@@ -45,6 +45,9 @@ def migrate():
         conn.execute((ROOT / "seed.sql").read_text())
         if os.getenv("WORKFLOW_DB_PASSWORD"):
             conn.execute((ROOT / "004_workflow.sql").read_text())
+            conn.execute((ROOT / "005_management.sql").read_text())
+            if ticket:
+                conn.execute((ROOT / "006_staff_queue.sql").read_text())
 
 
 if __name__ == "__main__":

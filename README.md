@@ -78,6 +78,20 @@ The local calendar covers the current UTC year. It counts whole weekdays includi
 
 IDs use E and three digits. E102 and E103 are reserved. To replace a lost key, run `docker compose run --rm --no-deps migrate python -m db.accounts rotate E202`. Existing sessions last up to 30 minutes. Restart the app to end them immediately. Use one signed-in tab per browser profile. Reloading a staff page requires a new sign-in.
 
+## Manage staff and review leave
+
+After enabling staff workflows, run the launcher to migrate the database. Existing accounts keep their roles and data. The operator can issue a new HR key with a free staff ID.
+
+```sh
+docker compose run --rm --no-deps migrate python -m db.accounts create E203 --hr
+```
+
+- **Staff** can open **Notifications** for leave activity, assignment and allocation changes, and ticket updates from the HR dashboard. Choose **Refresh** for new entries. The inbox shows up to 50 entries with unread first. Marking one read persists across sign-ins. Delivery is in the app only.
+- **Managers** see their current direct reports in **Team calendar** and **Annual leave report**. Choose a month for pending and approved weekdays. The current UTC year's report counts requests by status and totals approved and pending days. **Download CSV** uses the same scope. Keep downloaded files private. They remain on disk after sign-out.
+- **HR** sees the entire staff roster, including allocations and usage, plus **Local staff tickets** in mock mode. Start work on an open ticket before resolving it. Only assigned managers decide leave. Practice and E102 records stay separate.
+- In **Manage staff**, select another account, choose a manager or leave it unassigned, enter 0–366 days for the year and confirm **Save changes**. This can create a missing yearly allocation. An allocation must cover used and pending days. Settle pending requests before a transfer. Reporting cycles and edits to your own account are blocked. After a transfer the current manager sees that year's report and calendar. Previous decisions retain their original reviewer.
+- **Recent HR changes** shows the last 30 dashboard edits and ticket actions. If a response is lost, refresh and check the record and history before retrying. If the manager changes before submission, review the new approver and confirm again. Custom staff clients must include the displayed `manager` on a submit action.
+
 ## Review a support ticket
 
 New installations use the local PostgreSQL mock. For an existing private configuration run `python3 -I _tools/init_demo.py --add-ticket-password` before rebuilding. A missing or blank ticket password disables offers. The demo uses synthetic identities and a single app worker. Keep it on loopback.

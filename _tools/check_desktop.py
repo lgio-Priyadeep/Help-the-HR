@@ -61,6 +61,18 @@ def verify(folder, models, port):
         return execute("mcp", "-c", "from tests.leave_live import timestamp; print(timestamp().isoformat())",
                        capture=True)
 
+    def staff_snapshot():
+        # Compare the synthetic records without reading sign-in keys or ticket receipts.
+        return compose("exec", "-T", "db", "psql", "-U", "postgres", "-d", "helpdesk",
+                       "-At", "-v", "ON_ERROR_STOP=1", "-c", """
+            SELECT employee_id, manager, revision, is_hr FROM staff_account ORDER BY employee_id;
+            SELECT * FROM leave_balance ORDER BY employee_id, leave_year;
+            SELECT * FROM leave_request ORDER BY id;
+            SELECT * FROM staff_notice ORDER BY id;
+            SELECT * FROM staff_audit ORDER BY id;
+            SELECT * FROM staff_queue ORDER BY reference;
+        """, capture=True)
+
     # The temporary checkout has no .env. Only clean up the project it creates.
     config = folder / ".env"
     if config.exists():
@@ -82,8 +94,12 @@ def verify(folder, models, port):
         execute("mcp", "-m", "tests.private_live")
         execute("app", "-m", "tests.policy_live")
         stamp = timestamp()
-        execute("app", "-m", "tests.acceptance_live", "--leave-timestamp", stamp)
+        execute("app", "-m", "tests.acceptance_live", *map(str, range(11)), "--leave-timestamp", stamp)
         run(sys.executable, "-I", "_tools/check_staff.py", "--disposable", cwd=folder)
+        run(sys.executable, "-I", "_tools/check_management.py", "--disposable", cwd=folder)
+        before = staff_snapshot()
+        if "E821" not in before or "resolved" not in before:
+            sys.exit("Missing persistent staff fixtures.")
         compose("stop", "mcp")
         client = build_opener(ProxyHandler({}))
         url = f"http://127.0.0.1:{port}"
@@ -99,6 +115,9 @@ def verify(folder, models, port):
         launch()
         launch("--stop")
         launch()
+        if before != staff_snapshot():
+            sys.exit("Staff data changed across restart.")
+        print("Staff records, requests, balances, notifications, audit and queue survived restart.")
         if timestamp() != stamp:
             sys.exit("Leave data changed across restart.")
     finally:

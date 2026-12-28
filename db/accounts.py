@@ -7,7 +7,7 @@ import secrets
 from db.migrate import connect
 
 
-def provision(employee, manager, days, action="create"):
+def provision(employee, manager, days, action="create", hr=False):
     if not re.fullmatch(r"E[0-9]{3}", employee) or employee in ("E102", "E103"):
         raise ValueError("Use E followed by three digits. E102 and E103 are reserved.")
     if not 0 <= days <= 366:
@@ -22,8 +22,8 @@ def provision(employee, manager, days, action="create"):
             if not db.execute("INSERT INTO employee VALUES (%s) ON CONFLICT DO NOTHING RETURNING employee_id",
                               (employee,)).fetchone():
                 raise ValueError("Employee already exists. Use rotate to replace a lost key.")
-            db.execute("INSERT INTO staff_account(employee_id,key_digest,manager) VALUES (%s,%s,%s)",
-                       (employee, digest, manager))
+            db.execute("INSERT INTO staff_account(employee_id,key_digest,manager,is_hr) VALUES (%s,%s,%s,%s)",
+                       (employee, digest, manager, hr))
         elif action == "rotate":
             if not db.execute("UPDATE staff_account SET key_digest=%s WHERE employee_id=%s",
                               (digest, employee)).rowcount:
@@ -44,11 +44,14 @@ if __name__ == "__main__":
     parser.add_argument("employee")
     parser.add_argument("--manager")
     parser.add_argument("--days", type=int, default=20)
+    parser.add_argument("--hr", action="store_true", help="Issue a new HR administrator account")
     args = parser.parse_args()
+    if args.hr and args.action != "create":
+        parser.error("--hr is only valid for create")
     if args.manager and args.action != "create":
         parser.error("--manager is only valid for create")
     try:
-        key = provision(args.employee, args.manager, args.days, args.action)
+        key = provision(args.employee, args.manager, args.days, args.action, args.hr)
     except ValueError as exc:
         parser.error(str(exc))
     if key:

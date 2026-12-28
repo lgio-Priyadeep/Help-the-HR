@@ -7,7 +7,7 @@ from fastapi import HTTPException
 import psycopg
 from psycopg.rows import dict_row
 
-from app import tickets
+from app import management, tickets
 
 
 def connect():
@@ -43,6 +43,13 @@ def today_utc(db):
 def change(actor, body, check):
     # Serialize all decisions and submissions for an employee, including concurrent tabs.
     with connect() as db:
+        if body.action in ("edit", "read", "start", "resolve"):
+            today = today_utc(db)
+            management.manage(db, actor, body, today)
+            check()
+            if today != today_utc(db):
+                raise HTTPException(409, "The date changed. Refresh before continuing.")
+            return
         if body.action == "submit":
             employee = actor
         else:
@@ -60,8 +67,8 @@ def change(actor, body, check):
             days = workdays(start, end, today)
             manager = db.execute("SELECT manager FROM staff_account WHERE employee_id=%s",
                                  (actor,)).fetchone()["manager"]
-            if not manager:
-                raise HTTPException(409, "No approving manager assigned.")
+            if manager != body.manager:
+                raise HTTPException(409, "Approving manager changed. Refresh and review before submitting.")
             if db.execute("SELECT 1 FROM leave_request WHERE id=%s", (body.id,)).fetchone():
                 raise HTTPException(409, "Already submitted. Refresh your requests.")
             balance = db.execute("""SELECT allocated_days-used_days AS remaining FROM leave_balance
@@ -75,6 +82,7 @@ def change(actor, body, check):
                 raise HTTPException(409, "Insufficient annual leave after pending requests.")
             db.execute("""INSERT INTO leave_request(id,employee_id,manager,starts,ends,days)
                 VALUES (%s,%s,%s,%s,%s,%s)""", (body.id, actor, manager, start, end, days))
+            management.notify(db, manager, f"{actor} requested leave · {start} to {end}.")
         else:
             request = db.execute("SELECT * FROM leave_request WHERE id=%s FOR UPDATE", (body.id,)).fetchone()
             if request["state"] != "pending" or request["starts"] < today:
@@ -87,25 +95,29 @@ def change(actor, body, check):
                     raise HTTPException(409, "Insufficient remaining balance. Refresh your requests.")
             db.execute("UPDATE leave_request SET state=%s, decided=clock_timestamp() WHERE id=%s",
                        (state, body.id))
+            recipient = request["manager"] if state == "withdrawn" else employee
+            management.notify(db, recipient, f"{employee} · Leave {state} · {request['starts']} to {request['ends']}.")
         check()
         if today_utc(db) != today:
             raise HTTPException(409, "The date changed. Refresh before continuing.")
 
 
-def dashboard(actor):
+def dashboard(actor, *, include_team=False):
     with connect() as db:
         db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         today = today_utc(db)
-        account = db.execute("""SELECT manager,allocated_days-used_days AS remaining FROM staff_account
+        account = db.execute("""SELECT manager,is_hr,allocated_days-used_days AS remaining FROM staff_account
             LEFT JOIN leave_balance b ON b.employee_id=staff_account.employee_id AND b.leave_year=%s
             WHERE staff_account.employee_id=%s""", (today.year, actor)).fetchone()
         rows = db.execute("""SELECT id, employee_id, manager, starts, ends, days, created, decided,
             CASE WHEN state='pending' AND starts < %s THEN 'expired' ELSE state END AS state
-            FROM leave_request WHERE (employee_id=%s OR manager=%s)
+            FROM leave_request WHERE (employee_id=%s OR (manager=%s AND employee_id IN
+                (SELECT employee_id FROM staff_account WHERE manager=%s)))
             AND extract(year FROM starts)=%s ORDER BY created DESC""",
-                          (today, actor, actor, today.year)).fetchall()
+                          (today, actor, actor, actor, today.year)).fetchall()
         reserved = sum(r["days"] for r in rows if r["employee_id"] == actor and r["state"] == "pending")
-        return dict(today=today, requests=rows, reserved=reserved, manager=account and account["manager"],
+        extra = management.overview(db, actor, today, account["is_hr"]) if include_team else {}
+        return dict(**extra, today=today, requests=rows, reserved=reserved, manager=account and account["manager"],
                     remaining=account and account["remaining"])
 
 

@@ -32,7 +32,7 @@ function staffSession(employee, tab) {
   recent.open = requests.open = false;
   keyField.value = "";
   byId("access-error").textContent = "";
-  for (const panel of [message, ledger, list, ticketList]) panel.replaceChildren();
+  for (const panel of [message, ledger, list, ticketList, byId("management")]) panel.replaceChildren();
   if (tab && employee !== "sample") updateDesk();
 }
 
@@ -144,7 +144,7 @@ function showLedger(data) {
       button(row, "Request leave", () => {
         if (!start.reportValidity() || !end.reportValidity()) return;
         if (confirm("Send " + start.value + " through " + end.value + " to " + manager + " for approval?")) {
-          updateDesk({action: "submit", starts: start.value, ends: end.value, id: crypto.randomUUID()});
+          updateDesk({action: "submit", manager, starts: start.value, ends: end.value, id: crypto.randomUUID()});
         }
       });
     } else {
@@ -177,7 +177,7 @@ async function updateDesk(change) {
   if (!staffTab) return;
   const current = ++revision;
   staff.setAttribute("aria-busy", "true");
-  staff.querySelectorAll("input,button").forEach(el => el.disabled = true);
+  staff.querySelectorAll("input,button,select").forEach(el => el.disabled = true);
   message.textContent = change ? "Saving…" : "Refreshing…";
   let saved = false;
   try {
@@ -185,12 +185,13 @@ async function updateDesk(change) {
       await staffPost("/staff", change);
       if (current !== revision) return;
       saved = true;
-      requests.open = true;
+      if (["submit", "withdraw", "approve", "decline"].includes(change.action)) requests.open = true;
       clearResult();
     }
     const {data} = await staffPost("/staff", {action: "dashboard"});
     if (current !== revision) return;
     showLedger(data);
+    showManagement(data);
     message.textContent = saved ? "Saved. Your records are up to date." : "";
     if (recent.open) loadHistory();
   } catch (error) {
@@ -199,12 +200,13 @@ async function updateDesk(change) {
     if (saved || !change || !error.input) {
       if (change && !saved) message.textContent += " Refresh to see the latest records.";
       ledger.replaceChildren();
+      byId("management").replaceChildren();
       list.replaceChildren();
     }
   } finally {
     if (current === revision) {
       staff.removeAttribute("aria-busy");
-      staff.querySelectorAll("input,button").forEach(el => el.disabled = false);
+      staff.querySelectorAll("input,button,select").forEach(el => el.disabled = false);
     }
   }
 }

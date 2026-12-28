@@ -59,13 +59,13 @@ def verify():
     view = staff.desk()
     assert view["remaining"] == 2 and view["manager"] == manager.actor
     assert not manager.desk()["requests"]
-    staff.desk("submit", (422,), id=str(uuid4()), starts="2030-02-30", ends="2030-02-30")
+    staff.desk("submit", (422,), id=str(uuid4()), manager=manager.actor, starts="2030-02-30", ends="2030-02-30")
     today = date.fromisoformat(view["today"])
     days = [str(day) for i in range(10) if (day := today + timedelta(days=i)).weekday() < 5
             and day.year == today.year]
 
     def request(day):
-        return dict(id=str(uuid4()), starts=day, ends=day)
+        return dict(id=str(uuid4()), manager=manager.actor, starts=day, ends=day)
 
     if days:
         forms = [request(days[0]), request(days[0])]
@@ -96,7 +96,7 @@ def verify():
         answer = staff.call("/ask", {"question": "What is my leave balance?"})
         assert "1 day of annual leave" in answer["text"], answer["status"]
         if len(days) >= 3:
-            staff.desk("submit", (409,), id=str(uuid4()), starts=days[1], ends=days[2])
+            staff.desk("submit", (409,), id=str(uuid4()), manager=manager.actor, starts=days[1], ends=days[2])
         print("Concurrent submission, withdrawal, decline, approval and MCP balance passed")
     else:
         print("No weekdays left in this UTC year. Skipped live decisions.")

@@ -100,8 +100,12 @@ def health():
         if os.getenv("WORKFLOW_DB_PASSWORD"):
             stage = "Staff database"
             with workflow.connect() as conn:
-                conn.execute("SELECT employee_id,manager FROM staff_account LIMIT 0")
+                conn.execute("SELECT employee_id,manager,is_hr,revision FROM staff_account LIMIT 0")
                 conn.execute("SELECT id,state FROM leave_request LIMIT 0")
+                conn.execute("SELECT id,seen FROM staff_notice LIMIT 0")
+                conn.execute("SELECT id FROM staff_audit LIMIT 0")
+                if os.getenv("TICKET_DB_PASSWORD") and os.getenv("TICKET_PROVIDER", "mock") == "mock":
+                    conn.execute("SELECT reference FROM staff_queue LIMIT 0")
         if os.getenv("TICKET_DB_PASSWORD"):
             stage = "Ticket database"
             with tickets.connect() as conn:
@@ -403,9 +407,13 @@ class View(TicketAction):
     action: Literal["dashboard", "history"]
 
 
+EmployeeCode = Annotated[str, Field(pattern=r"^E[0-9]{3}$")]
+
+
 class Submission(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action: Literal["submit"]
+    manager: EmployeeCode
     id: UUID
     starts: Annotated[str, Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")]
     ends: Annotated[str, Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")]
@@ -417,9 +425,32 @@ class Decision(BaseModel):
     id: UUID
 
 
+Allocation = Annotated[int, Field(ge=0, le=366)]
+
+
+class StaffEdit(TicketAction):
+    action: Literal["edit"]
+    employee: EmployeeCode
+    manager: EmployeeCode | None
+    year: Annotated[int, Field(ge=1, le=9999)]
+    revision: Annotated[int, Field(ge=0, le=2147483646)]
+    previous: Allocation | None
+    days: Allocation
+
+
+class MarkRead(TicketAction):
+    action: Literal["read"]
+    notice: Annotated[str, Field(pattern=r"^[1-9][0-9]{0,17}$")]
+
+
+class QueueAction(TicketAction):
+    action: Literal["start", "resolve"]
+    reference: Annotated[str, Field(pattern=r"^MOCK-R[a-q]{32}$")]
+
+
 @app.post("/staff")
 def staff(request: Request, response: Response,
-          body: Annotated[View | Submission | Decision, Body(discriminator="action")]):
+          body: Annotated[View | Submission | Decision | StaffEdit | MarkRead | QueueAction, Body(discriminator="action")]):
     require_local(request, "x-staff-action")
     session = active_session(request)
     if not session.tab or session.tour:
@@ -436,7 +467,7 @@ def staff(request: Request, response: Response,
             if body.action == "history":
                 data = workflow.history(session.actor)
             elif body.action == "dashboard":
-                data = workflow.dashboard(session.actor)
+                data = workflow.dashboard(session.actor, include_team=True)
             else:
                 if body.action == "submit":
                     try:

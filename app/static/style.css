@@ -244,3 +244,16 @@ dialog .actions { margin-top: 24px; }
   .roles span { margin-bottom: 6px; }
   #switcher { gap: 2px; }
 }
+
+.team-overview h3 { margin: 24px 0 0; }
+#management label { display: block; margin: 12px 0; font-weight: 500; }
+#management select, #management input {
+  display: block; width: min(100%, 24rem); margin-top: 4px; padding: 10px;
+  border: 1px solid var(--field); border-radius: var(--radius);
+  background: var(--paper); color: var(--ink); font: inherit;
+}
+#management details > p, #management button { margin-block: 8px 12px; }
+#management .agenda { display: grid; grid-template-columns: 7rem 1fr; gap: 8px; align-items: baseline; }
+.agenda span { display: inline-block; padding: 4px 8px; border-radius: var(--radius); margin: 2px; }
+.agenda .approved { background: var(--sky); }
+.agenda .pending { border: 1px dashed var(--field); }

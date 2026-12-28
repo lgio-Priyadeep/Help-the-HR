@@ -18,6 +18,8 @@ The check extracts the committed revision into a temporary folder. It uses local
 
 See [staff setup](README.md#use-staff-accounts) for account management. In a **disposable local project only**, run `python3 -I _tools/check_staff.py --disposable` after initial startup. It creates E801 and E802, records test leave and resolves one mock ticket. Run it once per database. On Windows use `py -3.12`. The desktop verification above runs this test in its own temporary project.
 
+Run `python3 -I _tools/check_management.py --disposable` once on the same disposable stack for E821–E824. It checks dashboard scope, concurrent HR writes, notification ownership, manager changes, allocation constraints and the mock queue. The desktop check compares staff records across restart. Use `node tests/browser_management.cjs http://127.0.0.1:8012 --disposable` with the actual port for E831–E833. This exercises mobile controls, scoped CSV downloads, a lost HR save reply, ticket progress and persistent inbox state. These tests write synthetic records. Never point them at retained staff data.
+
 For a separate Chromium check, provide Node, playwright-core and Chromium as in the [CI workflow](.github/workflows/reliability.yml). In that same disposable project run `node tests/browser_staff.cjs http://127.0.0.1:8012 --disposable` using the launcher's actual port. The test creates E811 and E812, drops a response after submission, checks recovery, approves the request and verifies the changed balance in chat. If the UTC year has no weekdays left, the live leave scenarios are skipped.
 
 ## Startup recovery
