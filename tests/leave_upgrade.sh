@@ -2,7 +2,16 @@
 # All SQL runs in a private, throwaway pg16 instance.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-base=41111e812c41d3bf36715065504b8da4955b6e9d336db9e47311daf628c273ae
+# Exact legacy inputs from 41111e8, including in shallow and archive checkouts.
+sha256sum -c - <<'CHECKS'
+91bf2888e962ebad295827e9a517f5ad1ca0454dbe1525d504aa3680b874bc3e  db/001_foundation.sql
+59e9b1855985ad4ccd9a0cb5d907b5d61792321037bd5c808f7ba4cc550bf474  db/002_policy.sql
+3baa77937415754d1f6a96e21fd6c43d1965c729aec99eaa5db5aac912e19f3e  db/003_ticket.sql
+0561a1420def7a7ceb9ef7c61981158c9fd077e0851243275c8fb677ee78a949  db/seed.sql
+18fbb8f10f79325c355d9730ba486f8fccc960cbcdb2cbc511badab61351af87  db/004_workflow.sql
+6d773b0e69a4d804efc72adbfb6ecc1e170dc3b5fad4c62a63b5f8ce3fb52b86  db/005_management.sql
+32dd89deb8a8edda38dead8d3bd76125d06c1f33b710a635f83a6fc0466a95dc  db/006_staff_queue.sql
+CHECKS
 cid=$(docker run --rm -d --network none --tmpfs /var/lib/postgresql/data -e POSTGRES_HOST_AUTH_METHOD=trust pgvector/pgvector:pg16)
 trap 'docker stop -t 2 "$cid" >/dev/null' EXIT
 for i in {1..60}; do
@@ -12,7 +21,7 @@ done
 sql() { docker exec -i -e PGOPTIONS=-cclient_min_messages=warning "$cid" psql -XqAt -v ON_ERROR_STOP=1 -U postgres -d "$@"; }
 {
 echo 'CREATE EXTENSION vector; CREATE ROLE policy_reader; CREATE ROLE leave_reader; CREATE ROLE ticket_writer; CREATE ROLE workflow_writer; CREATE ROLE migrator; GRANT CREATE ON SCHEMA public TO migrator; SET ROLE migrator;'
-for file in db/{001_foundation,002_policy,003_ticket,seed,004_workflow,005_management,006_staff_queue}.sql; do git show "$base:$file"; done
+cat db/{001_foundation,002_policy,003_ticket,seed,004_workflow,005_management,006_staff_queue}.sql
 cat <<'SQL'
 INSERT INTO employee VALUES ('E900'),('E901'),('E902');
 INSERT INTO staff_account(employee_id,key_digest,is_hr) VALUES ('E900','admin',true);
