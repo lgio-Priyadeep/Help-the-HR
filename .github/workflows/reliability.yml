@@ -4,6 +4,14 @@ on:
     branches: [main, reliability]
   pull_request:
   workflow_dispatch:
+    inputs:
+      macos:
+        description: Native macOS runner
+        type: choice
+        default: macos-26-intel
+        options:
+          - macos-26-intel
+          - macos-latest
 permissions:
   contents: read
 jobs:
@@ -11,7 +19,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # Keep the same native suite on Intel while hosted ARM64 capacity is constrained.
+        os:
+          - ubuntu-latest
+          - windows-latest
+          - ${{ inputs.macos || 'macos-26-intel' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:
