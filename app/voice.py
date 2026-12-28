@@ -59,6 +59,11 @@ def _recognize(samples, **options):
 
 
 def _retry_balance(samples, text):
+    # Restrict a vocabulary-assisted retry to the complete self question.
+    # Never repair employee references, extra clauses or an ambiguous "earthly".
+    if re.fullmatch(r"how many earnedly days do i have left[?.!]?",text,re.I):
+        again = _recognize(samples,initial_prompt="Annual leave. Sick leave. Earned leave. Casual leave. Unpaid leave.",temperature=0)
+        return again if re.fullmatch(r"how many earned leave days do i have left[?.!]?",again,re.I) else None
     match = _BALANCE.fullmatch(text) or _LEAVE_EVIDENCE.fullmatch(text)
     if not match or re.match(r"how many leave days (?:do|does) E", text, re.I):
         return text

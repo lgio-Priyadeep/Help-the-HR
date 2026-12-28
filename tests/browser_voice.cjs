@@ -1,6 +1,6 @@
 // Linux, local providers only. Stream fictional WAVs through Chromium's actual
 // MediaRecorder and the running /voice handler. Never log transcripts or audio.
-const {chromium} = require("playwright");
+const {chromium} = require("playwright-core");
 const {execFileSync} = require("node:child_process");
 const assert = require("node:assert/strict");
 const root = require("node:path").resolve(__dirname, "..");

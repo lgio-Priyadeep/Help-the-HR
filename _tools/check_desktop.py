@@ -68,6 +68,13 @@ def verify(folder, models, port):
             SELECT employee_id, manager, revision, is_hr FROM staff_account ORDER BY employee_id;
             SELECT * FROM leave_balance ORDER BY employee_id, leave_year;
             SELECT * FROM leave_request ORDER BY id;
+            SELECT * FROM leave_case ORDER BY id;
+            SELECT * FROM leave_version ORDER BY id,revision;
+            SELECT * FROM leave_slot ORDER BY employee_id,slot;
+            SELECT * FROM leave_wallet ORDER BY employee_id,leave_year,source;
+            SELECT * FROM leave_event ORDER BY id;
+            SELECT * FROM leave_rule ORDER BY id;
+            SELECT * FROM leave_receipt ORDER BY actor,operation;
             SELECT * FROM staff_notice ORDER BY id;
             SELECT * FROM staff_audit ORDER BY id;
             SELECT * FROM staff_queue ORDER BY reference;

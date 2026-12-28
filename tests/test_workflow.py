@@ -39,7 +39,7 @@ class GuideTests(unittest.TestCase):
         ]:
             answer = graph.invoke({"actor": "E812", "question": question})["answer"]
             self.assertEqual(answer.text, guides.GUIDES[slug][1])
-            self.assertEqual(answer.sources[0]["link"], f"/policies/{slug}/v1#steps")
+            self.assertEqual(answer.sources[0]["link"], f"/policies/{slug}/v2#steps")
         provider.route.assert_not_called()
         lookup.assert_not_called()
 

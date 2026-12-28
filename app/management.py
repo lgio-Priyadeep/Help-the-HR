@@ -1,5 +1,6 @@
 """Role-scoped reporting and transactional staff administration."""
 import os
+from decimal import Decimal
 from fastapi import HTTPException
 
 from app import tickets
@@ -13,7 +14,7 @@ def local_queue():
     return bool(os.getenv("TICKET_DB_PASSWORD")) and os.getenv("TICKET_PROVIDER", "mock") == "mock"
 
 
-def overview(db, actor, today, hr):
+def overview(db, actor, today, hr, calendar_version=0):
     notices = db.execute("""SELECT id::text AS id,message,created,seen FROM staff_notice
         WHERE recipient=%s ORDER BY seen,created DESC,id DESC LIMIT 50""", (actor,)).fetchall()
     unread = db.execute("SELECT count(*) AS n FROM staff_notice WHERE recipient=%s AND NOT seen",
@@ -33,13 +34,29 @@ def overview(db, actor, today, hr):
             item.update(member)
         report[item["employee_id"]] = item
     calendar = []
-    for row in db.execute("""SELECT employee_id,starts,ends,days,
-            CASE WHEN state='pending' AND starts < %s THEN 'expired' ELSE state END AS status
-            FROM leave_request WHERE employee_id=ANY(%s) AND extract(year FROM starts)=%s
-            ORDER BY starts,employee_id""", (today, list(report), today.year)):
+    for row in db.execute("""SELECT employee_id,d->>'starts' starts,d->>'ends' ends,
+            jsonb_array_length(d->'slots')/2.0 days,d->'slots' slots,status,
+            (d->>'calendar')::bigint rule_id,d->>'kind' change,
+            (greatest(0,(proposal->>'base')::int-coalesce((approved->>'base')::int,0))
+            +greatest(0,(proposal->>'carry')::int-coalesce((approved->>'carry')::int,0)))/2.0 incremental
+        FROM leave_display c CROSS JOIN LATERAL (
+          SELECT approved,'approved' WHERE approved IS NOT NULL
+          UNION ALL SELECT proposal,'pending' WHERE deadline>%s
+          UNION ALL SELECT display,CASE WHEN state='pending' THEN 'expired' ELSE state END
+            WHERE approved IS NULL AND (deadline IS NULL OR deadline<=%s)
+        ) AS parts(d,status)
+        WHERE employee_id=ANY(%s) AND left(d->>'starts',4)=%s
+        ORDER BY starts,employee_id""",(today,today,list(report),str(today.year))):
         item = report[row["employee_id"]]
         status = row["status"]
-        item[status] += 1
+        if row.pop("rule_id",0)!=calendar_version:
+            row["prior_calendar"]=True
+        change=row.pop("change","submit")
+        incremental=row.pop("incremental",0)
+        if status=="pending" and change!="submit":
+            row.update(change=change,additional=incremental)
+            item["amendment_hold"]=item.get("amendment_hold",0)+incremental
+        item[status] = item.get(status,0) + 1
         if status in ("pending", "approved"):
             item[status + "_days"] += row["days"]
             calendar.append(row)
@@ -81,13 +98,16 @@ def edit_staff(db, actor, body, today):
         raise HTTPException(409, "Staff record changed or unavailable. Refresh before editing.")
     old = db.execute("""SELECT allocated_days,used_days FROM leave_balance
         WHERE employee_id=%s AND leave_year=%s FOR UPDATE""", (employee, today.year)).fetchone()
-    if (old["allocated_days"] if old else None) != body.previous:
+    if (float(old["allocated_days"]) if old else None) != body.previous:
         raise HTTPException(409, "Allocation changed. Refresh before editing.")
-    pending = db.execute("""SELECT coalesce(sum(days),0) AS days FROM leave_request
-        WHERE employee_id=%s AND state='pending' AND starts >= %s""", (employee, today)).fetchone()["days"]
+    commitments = db.execute("""SELECT count(*) n,coalesce(sum(
+        greatest(0,(proposal->>'base')::int-coalesce((approved->>'base')::int,0)))
+        FILTER(WHERE category='annual'),0)/2.0 days
+        FROM leave_case WHERE employee_id=%s AND deadline>%s""",(employee,today)).fetchone()
+    pending = commitments["days"]
     changes = []
     if body.manager != managers[employee]:
-        if pending:
+        if commitments["n"]:
             raise HTTPException(409, "Decide or withdraw pending requests before changing manager.")
         changes.append(f"Manager {managers[employee] or 'unassigned'} → {body.manager or 'unassigned'}")
         if body.manager:
@@ -95,7 +115,7 @@ def edit_staff(db, actor, body, today):
         if managers[employee]:
             notify(db, managers[employee], f"{employee} no longer reports to you.")
     if body.days != body.previous:
-        if body.days < pending + (old["used_days"] if old else 0):
+        if Decimal(str(body.days)) < pending + (old["used_days"] if old else 0):
             raise HTTPException(409, "Allocation must cover used and pending days.")
         if old:
             db.execute("""UPDATE leave_balance SET allocated_days=%s,updated_at=clock_timestamp()

@@ -62,6 +62,11 @@ function reviewDates(source) {
     return;
   }
   const [start, end] = fields;
+  if (!view) {
+    byId("leave-type").value=source.category || "annual";
+    byId("from-new").value=source.first || "AM";
+    byId("to-new").value=source.last || "PM";
+  }
   start.value = source.starts;
   start.dispatchEvent(new Event("change"));
   end.value = source.ends;

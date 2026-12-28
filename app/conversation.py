@@ -4,7 +4,7 @@ from datetime import date, timedelta
 import httpx
 from fastapi import HTTPException
 
-from app import guides, workflow
+from app import guides, workflow, ledger
 from app.graph import Answer, release
 from app.employee_refs import ID_CONTEXT, leave_terms
 from app.guards import normalize
@@ -134,6 +134,96 @@ def public_part(text, handbook, catalog):
                                                    version=version, link="/policies/"+key)])
 
 
+STAFF_DATES = re.compile(
+    rf"(?:can i (?:take|book|request)|request|take|book|make it|what about|how about) "
+    rf"(?:(annual|sick|casual|earned|unpaid) )?leave(?: on| from| for)? "
+    rf"({DAY})(?: (am|pm|morning|afternoon))?(?: (to|through|until|and) ({DAY})(?: (am|pm|morning|afternoon))?)?[?.!]?")
+BALANCE = re.compile(r"(?:what(?:'s| is) |show |check )?my (casual|earned|sick|unpaid) leave(?: balance| remaining)?[?.!]?"
+                     r"|how (?:many|much) (casual|earned|sick|unpaid) leave(?: days)? do i have(?: left)?[?.!]?")
+
+
+def staff_plan(session,category,start,end,first,last):
+    view = workflow.dashboard(session.actor)
+    if view.get('pending_setup'):
+        raise HTTPException(409,'Annual setup pending. Contact your operator.')
+    if not view['manager']:
+        raise HTTPException(409,"Ask your operator to assign an approving manager first.")
+    today = view['today']
+    parts = ledger.slots(start,end,today,first,last,view['calendar_rule'])
+    occupied = {p for r in view['requests'] if r['employee_id']==session.actor
+                and r['state'] in ('approved','pending') for p in r['slots']+(r['original'] or {}).get('slots',[])}
+    if occupied.intersection(parts):
+        raise HTTPException(409,"Those dates overlap a pending or approved request.")
+    balances = view['wallets']
+    payment = ledger.price(parts,category,balances)
+    item = balances[category]
+    carry = balances['carry'] if category=='annual' else {}
+    free = (float(item['free'])+carry.get('free',0))/2
+    held = (float(item['held'])+carry.get('held',0))/2
+    days = len(parts)/2
+    text = f"{start} {first} through {end} {last} · {days:g} working days of {category} leave. "
+    if category=='unpaid':
+        text += "No paid balance will be used. "
+    else:
+        text += f"{held:g} pending. Approval would leave {free-days:g} available. "
+        if carry.get('expires'):
+            text += f"Uses {payment['carry']/2:g} carry days, valid through {carry['expires']}. "
+    return Answer(status="answered",text=text+"Nothing has been submitted.",
+                  sources=[dict(label="Leave planner",starts=str(start),ends=str(end),
+                                first=first,last=last,category=category,updated_at=view['as_of'])])
+
+
+def private_plan(phrase,session,context):
+    match = STAFF_DATES.fullmatch(phrase)
+    simple = DATES.fullmatch(phrase)
+    balance = BALANCE.fullmatch(phrase)
+    if balance:
+        category = balance[1] or balance[2]
+        view = workflow.dashboard(session.actor)
+        if view.get('pending_setup'):
+            return dict(answer=release('unavailable',reason='rollover'))
+        item = view['wallets'][category]
+        amount = f"{item['spent']/2:g} used" if category=='unpaid' else f"{item['free']/2:g} available"
+        return dict(answer=Answer(status="answered",text=f"{category.title()} leave · {amount}, {item['held']/2:g} pending days for {view['today'].year}.",
+                    sources=[dict(label="Employee leave records",updated_at=view['as_of'])]))
+    previous = context.get('plan',{})
+    if match or simple:
+        follow = phrase.startswith(('make it','what about','how about'))
+        if follow and not previous:
+            return dict(answer=release('clarify'))
+        if match:
+            category,left,first,join,right,last = match.groups()
+            category = category or 'annual'
+        else:
+            left,join,right = simple.groups()
+            category = previous.get('category','annual') if follow else 'annual'
+            first = last = None
+        def half(value,default):
+            if not value:
+                return default
+            return 'AM' if value in ('am','morning') else 'PM'
+        today=workflow.current_day()
+        start=absolute(left,today)
+        end=absolute(right,today) if right else start
+        if right and right in WEEK and end<start:
+            end+=timedelta(days=7)
+        if join=='and' and end!=start+timedelta(days=1):
+            raise ValueError
+        proposal=dict(category=category,start=str(start),end=str(end),
+                      first=half(first,previous.get('first','AM') if follow else 'AM'),
+                      last=half(last if right else first,previous.get('last','PM') if follow else 'PM'))
+    elif previous and clean(phrase) in ('how many days would i have left','how much would be left','what dates'):
+        proposal=previous
+    elif previous and re.fullmatch(r"make it (am|pm|morning|afternoon)[?.!]?",phrase):
+        value='AM' if clean(phrase).split()[-1] in ('am','morning') else 'PM'
+        proposal=dict(previous,first=value,last=value)
+    else:
+        return
+    answer=staff_plan(session,proposal['category'],date.fromisoformat(proposal['start']),
+                      date.fromisoformat(proposal['end']),proposal['first'],proposal['last'])
+    return dict(answer=answer,context={'plan':proposal})
+
+
 def respond(question, session, handbook, catalog, fallback, providers=None):
     state = normalize(question, session.actor)
     if "status" in state:
@@ -146,6 +236,14 @@ def respond(question, session, handbook, catalog, fallback, providers=None):
     # Only the local full-match parser sees ISO dates. Keep the masked transcript
     # for UI display and never forward an unmatched raw fragment.
     phrase = " ".join(question.lower().split())
+    if session.tab and not session.tour and state.get("target") in (None,session.actor):
+        try:
+            private = private_plan(phrase,session,context)
+            if private:
+                return dict(private,text=state["text"])
+        except (HTTPException,ValueError) as exc:
+            message = exc.detail if isinstance(exc,HTTPException) else "Choose valid, consecutive dates."
+            return dict(answer=Answer(status="clarify",text=message,sources=[]))
     match = DATES.fullmatch(phrase)
     if match:
         if phrase.startswith(("make it", "what about", "how about")) and not context.get("dates"):

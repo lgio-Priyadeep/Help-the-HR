@@ -21,8 +21,8 @@ def connection():
 
 def read_balance(actor, year):
     with connection() as conn:
-        return conn.execute("""SELECT allocated_days-used_days, updated_at
-                               FROM leave_balance WHERE employee_id=%s AND leave_year=%s""",
+        return conn.execute("""SELECT remaining, updated_at
+                               FROM annual_lookup WHERE employee_id=%s AND leave_year=%s""",
                             (actor, year)).fetchone()
 
 
@@ -59,7 +59,7 @@ def create_app():
     def database_ready():
         with connection() as conn:
             return conn.execute(
-                "SELECT 1 FROM leave_balance WHERE employee_id=%s AND leave_year=%s",
+                "SELECT 1 FROM annual_lookup WHERE employee_id=%s AND leave_year=%s",
                 ("E102", datetime.now(timezone.utc).year)).fetchone() is not None
 
     async def authenticated(scope, receive, send):

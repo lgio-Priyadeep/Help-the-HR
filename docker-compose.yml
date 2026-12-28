@@ -39,6 +39,24 @@ services:
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}
       MCP_DB_PASSWORD: ${MCP_DB_PASSWORD:?Set MCP_DB_PASSWORD}
 
+  leave-worker:
+    profiles: ["workflow"]
+    build: .
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      WORKFLOW_DB_PASSWORD: ${WORKFLOW_DB_PASSWORD:-}
+    command: ["python", "-m", "app.leave_worker"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.leave_worker", "--health"]
+      interval: 30s
+      start_interval: 3s
+      start_period: 30s
+      timeout: 10s
+      retries: 3
+
   indexer:
     build: .
     depends_on:

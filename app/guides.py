@@ -33,24 +33,35 @@ GUIDES = {
 }
 
 
+LEGACY = GUIDES.copy()
+for slug, body in {
+    "request-leave": "Sign in with a staff key. Choose the leave type, dates and halves. Select Request leave. Review the charged dates and approvers before confirming. Pending requests reserve credit.",
+    "withdraw-leave": "Open Requests and decisions. Withdraw a pending proposal or request cancellation of a future approval. An approved booking stays in place until cancellation is approved.",
+    "count-days": "Staff leave uses the current UTC year and the published working calendar. AM and PM each cost half a day. Review the exact charged dates before confirming. Practice uses full weekdays.",
+    "review-requests": "Open Requests and decisions. Review the dates and select Approve or Decline. Only the current reviewer or an eligible delegate can decide. The last approval charges the balance.",
+}.items():
+    title, _, pattern = GUIDES[slug]
+    GUIDES[slug] = (title,body,pattern)
+
+
 def entries():
     for slug, (title, body, _) in GUIDES.items():
-        yield dict(title=title, domain="Guide", version="v1", section="Steps", body=body,
-                   link=f"/policies/{slug}/v1#steps")
+        yield dict(title=title, domain="Guide", version="v2", section="Steps", body=body,
+                   link=f"/policies/{slug}/v2#steps")
 
 
 def answer(text):
     for item, (_, _, pattern) in zip(entries(), GUIDES.values()):
         if re.fullmatch(pattern + r"[?.!]?", text, re.I):
             return {"status": "answered", "excerpt": item["body"], "sources": [{
-                "label": item["title"] + " · Helpdesk guide (v1)", "version": "v1",
+                "label": item["title"] + " · Helpdesk guide (v2)", "version": "v2",
                 "chunk_id": item["link"].removeprefix("/policies/"), "link": item["link"]}]}
 
 
-def snapshot(slug):
-    title, body, _ = GUIDES[slug]
+def snapshot(slug, version="v2"):
+    title, body, _ = (LEGACY if version=="v1" else GUIDES)[slug]
     return ('<!doctype html><html lang="en"><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
             '<link rel="stylesheet" href="/static/style.css?v=lookout5">'
             f'<title>{escape(title)}</title><main class="wrap policy"><nav><a href="/">Employee helpdesk</a></nav>'
-            f'<h1 id="steps">{escape(title)}</h1><p>Helpdesk guide · v1</p><p>{escape(body)}</p></main></html>')
+            f'<h1 id="steps">{escape(title)}</h1><p>Helpdesk guide · {version}</p><p>{escape(body)}</p></main></html>')

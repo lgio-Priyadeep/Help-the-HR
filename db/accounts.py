@@ -15,6 +15,10 @@ def provision(employee, manager, days, action="create", hr=False):
     key = secrets.token_urlsafe(32)
     digest = sha256(key.encode()).hexdigest()
     with connect("migrator", "MIGRATION_PASSWORD") as db:
+        db.execute("SELECT pg_advisory_xact_lock(4101,0)")
+        db.execute("SELECT pg_advisory_xact_lock(4100,%s)", (int(employee[1:]),))
+        if not db.execute("SELECT version FROM leave_install WHERE version=4").fetchone():
+            raise ValueError("Upgrade the workflow database first.")
         if action == "create":
             if manager and not db.execute("SELECT 1 FROM staff_account WHERE employee_id=%s",
                                           (manager,)).fetchone():
@@ -31,10 +35,19 @@ def provision(employee, manager, days, action="create", hr=False):
             return key
         elif not db.execute("SELECT 1 FROM staff_account WHERE employee_id=%s", (employee,)).fetchone():
             raise ValueError("Account missing.")
+        if action=="allocate" and not db.execute("""SELECT 1 FROM leave_wallet WHERE employee_id=%s
+            AND leave_year=extract(year FROM now() AT TIME ZONE 'UTC') AND source='unpaid'""",(employee,)).fetchone():
+            raise ValueError("Complete the annual maintenance run before allocating.")
         if not db.execute("""INSERT INTO leave_balance(employee_id,leave_year,allocated_days,used_days)
             VALUES (%s,extract(year FROM now() AT TIME ZONE 'UTC'),%s,0)
             ON CONFLICT DO NOTHING""", (employee, days)).rowcount:
             raise ValueError("This year's allocation already exists.")
+        db.execute("""INSERT INTO leave_wallet(employee_id,leave_year,source,granted)
+            SELECT %s,extract(year FROM now() AT TIME ZONE 'UTC'),k,0
+            FROM unnest(ARRAY['earned','casual','sick','unpaid']) k ON CONFLICT DO NOTHING""",(employee,))
+        db.execute("""INSERT INTO leave_event(subject,kind,details)
+            VALUES(%s,'grant',jsonb_build_object('annual',%s::numeric,'by','operator',
+            'year',extract(year FROM now() AT TIME ZONE 'UTC')))""",(employee,days))
     return key if action == "create" else None
 
 

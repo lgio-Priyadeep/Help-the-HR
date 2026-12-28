@@ -19,17 +19,19 @@ class ManagementTests(unittest.TestCase):
                 management.validate_manager(managers, "E201", proposed)
 
     def test_allocation_contract(self):
-        valid = dict(action="edit", employee="E201", manager=None, previous=None, days=0,
+        valid = dict(action="edit", operation="00000000-0000-0000-0000-000000000001", employee="E201", manager=None, previous=None, days=0,
                      revision=0, year=2026)
         StaffEdit(**valid)
-        for invalid in [dict(days=-1), dict(days=367), dict(days=True), dict(days=1.5),
+        StaffEdit(**dict(valid,days=1.5))
+        StaffEdit(**dict(valid,previous=3.25,days=3.25))
+        for invalid in [dict(days=-1), dict(days=367), dict(days=True), dict(days=1.25),
                         dict(employee="E2010"), dict(is_hr=True), dict(revision=-1)]:
             with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
                 StaffEdit(**{**valid, **invalid})
 
     def test_confirmation_needs_manager(self):
         with self.assertRaises(ValidationError):
-            Submission(action="submit", id="00000000-0000-0000-0000-000000000001",
+            Submission(action="submit",operation="00000000-0000-0000-0000-000000000001", id="00000000-0000-0000-0000-000000000001",
                        starts="2026-01-02", ends="2026-01-02")
 
     def test_local_queue_only(self):

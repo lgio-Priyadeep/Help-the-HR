@@ -57,7 +57,7 @@ def verify():
         employee.desk("submit", manager=manager.actor, id=ident, starts=str(day), ends=str(day))
         assert manager.desk()["unread"] == 1
         assert manager.desk()["calendar"] == [dict(employee_id="E823", starts=str(day),
-                                                   ends=str(day), days=1, status="pending")]
+                                                   ends=str(day), days=1, status="pending",slots=[str(day)+"AM",str(day)+"PM"])]
         assert manager.desk()["report"][0]["pending_days"] == 1
         hr.desk("edit", (409,), **dict(edit(), days=0))
         hr.desk("edit", (409,), **dict(edit(), manager="E824"))

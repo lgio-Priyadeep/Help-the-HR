@@ -42,7 +42,16 @@ class Client:
             return data
 
     def desk(self, action="dashboard", expected=(200,), **fields):
-        return self.call("/staff", dict(action=action, **fields), expected)
+        body=dict(action=action,**fields)
+        if action not in ("dashboard","history","start","resolve","read"):
+            body["operation"]=str(uuid4())
+            if action in ("withdraw","approve","decline") and "revision" not in body:
+                body["revision"]=1
+            preview=self.call("/staff/preview",body,(*expected,200))
+            if "review" not in preview:
+                return preview
+            body["review"]=preview["review"]
+        return self.call("/staff",body,expected)
 
 
 def verify():

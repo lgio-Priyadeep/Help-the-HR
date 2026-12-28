@@ -124,33 +124,50 @@ function showLedger(data) {
       add(metric, "strong", String(value));
       add(metric, "span", label + " · days");
     }
-    if (manager) {
-      add(ledger, "p", "Full weekdays only, Monday to Friday. Holidays count. Dates use UTC.", "source");
-      const row = add(ledger, "div", "", "dates");
-      function field(label) {
-        const input = add(add(row, "label", label), "input", "");
-        input.type = "date";
-        input.required = true;
-        input.min = today;
-        input.max = today.slice(0, 4) + "-12-31";
-        return input;
-      }
-      const start = field("First day");
-      const end = field("Last day");
-      start.onchange = () => {
-        end.min = start.value || today;
-        if (end.value < start.value) end.value = start.value;
-      };
-      button(row, "Request leave", () => {
-        if (!start.reportValidity() || !end.reportValidity()) return;
-        if (confirm("Send " + start.value + " through " + end.value + " to " + manager + " for approval?")) {
-          updateDesk({action: "submit", manager, starts: start.value, ends: end.value, id: crypto.randomUUID()});
-        }
-      });
-    } else {
-      add(ledger, "p", "No approving manager assigned. You can still review direct reports.", "source");
-    }
   }
+  if (data.pending_setup) { add(ledger,"p","Annual setup pending. Contact your operator."); return; }
+  const types = ["annual","earned","casual","sick","unpaid"];
+  const balances = add(ledger,"div","","metrics");
+  for (const type of types) {
+    const wallet = data.wallets[type];
+    const card = add(balances,"div","");
+    const carry = type === "annual" ? data.wallets.carry : null;
+    const free = wallet.free + (carry?.free || 0);
+    add(card,"strong",type === "unpaid" ? wallet.spent/2 + " used" :
+      wallet.missing ? "Unassigned" : Math.floor(free)/2 + " available");
+    add(card,"span",type + " · " + (wallet.held + (carry?.held || 0))/2 + " pending");
+  }
+  if (data.wallets.carry.expires)
+    add(ledger,"p",data.wallets.carry.free/2 + " carry days available through " + data.wallets.carry.expires);
+  add(ledger,"p","Dates use UTC. Earned leave has a separate allocation. Review charged halves before sending.","source");
+  function form(parent,item) {
+    const row = add(parent,"div","","dates");
+    const options = [["AM","AM"],["PM","PM"]];
+    const category = item ? null : choice(row,"Leave type","leave-type",types.map(k=>[k,k]),"annual");
+    function field(label) {
+      const input = add(add(row,"label",label),"input","");
+      input.type="date";
+      input.required=true;
+      input.min=today;
+      input.max=today.slice(0,4)+"-12-31";
+      return input;
+    }
+    const start=field("First day"), end=field("Last day");
+    const first=choice(row,"From","from-"+(item?.id || "new"),options,"AM");
+    const last=choice(row,"Through","to-"+(item?.id || "new"),options,"PM");
+    start.onchange=()=>{
+      end.min=start.value || today;
+      if(end.value<start.value) end.value=start.value;
+    };
+    button(row,item?"Propose new dates":"Request leave",()=>{
+      if(!start.reportValidity() || !end.reportValidity()) return;
+      updateDesk({manager,starts:start.value,ends:end.value,first:first.value,last:last.value,
+        ...(item ? {action:"reschedule",id:item.id,revision:item.revision} :
+                   {action:"submit",id:crypto.randomUUID(),category:category.value})});
+    });
+  }
+  if(manager) form(ledger);
+  else add(ledger,"p","No approving manager assigned. You can still review direct reports.","source");
   let waiting = 0;
   for (const item of data.requests) {
     const mine = item.employee_id === staffActor;
@@ -160,11 +177,22 @@ function showLedger(data) {
     add(card, "p", item.days + (item.days === 1 ? " day" : " days") + " · " + item.state + " · Manager " + item.manager);
     add(card, "p", "Submitted " + new Date(item.created).toLocaleString() +
       (item.decided ? " · Updated " + new Date(item.decided).toLocaleString() : ""), "source");
+    add(card,"p",item.category+" · "+item.kind+" · "+item.slots.join(", "),"source");
+    if (item.original && item.state==="pending")
+      add(card,"p","Still approved · "+item.original.slots.join(", "));
+    if (mine && manager && (item.state==="pending" || item.state==="approved") &&
+        (!item.original || item.original.starts>today)) {
+      const move=add(card,"details","");
+      add(move,"summary","Reschedule");
+      form(move,item);
+      if(item.state==="approved") button(card,"Request cancellation",()=>updateDesk({
+        action:"cancel",manager,id:item.id,revision:item.revision}),true);
+    }
     if (item.state !== "pending") continue;
     if (!mine) waiting++;
     for (const action of mine ? ["Withdraw"] : ["Approve", "Decline"]) {
       button(card, action, () => {
-        if (confirm(action + " request for " + label + "?")) updateDesk({action: action.toLowerCase(), id: item.id});
+        updateDesk({action: action.toLowerCase(), id: item.id, revision:item.revision});
       }, action !== "Approve");
     }
   }
@@ -182,6 +210,27 @@ async function updateDesk(change) {
   let saved = false;
   try {
     if (change) {
+      if(!["read","start","resolve"].includes(change.action)){
+        change.operation=crypto.randomUUID();
+        const {data:preview}=await staffPost("/staff/preview",change);
+        if(current!==revision) return;
+        const s=preview.summary, p=s.proposal;
+        const lines=[s.action.toUpperCase()+" · "+(s.employee || "Organization")];
+        if(p){
+          lines.push(s.category+" · "+s.result,"Approvers "+p.route.join(" → "),
+            "Charged dates "+(p.slots.join(", ") || "none"),
+            "Base "+p.base/2+" days · carry "+p.carry/2+" days");
+          if(s.original) lines.push("Current approval "+s.original.slots.join(", "));
+        } else {
+          lines.push("Effective "+s.effective);
+          for(const [k,v] of Object.entries(s.after)) lines.push(k+" · "+(typeof v==="object"?JSON.stringify(v):v));
+        }
+        if(!confirm(lines.join("\n")+"\nConfirm this change?")){
+          message.textContent="No changes saved.";
+          return;
+        }
+        change.review=preview.review;
+      }
       await staffPost("/staff", change);
       if (current !== revision) return;
       saved = true;

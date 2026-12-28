@@ -154,7 +154,7 @@ def main():
     elif args.models is not None or args.port is not None:
         parser.error("Existing .env preserved. Edit APP_PORT or HELPDESK_MODELS there.")
     if args.stop:
-        compose("--profile", "local-models", "stop")
+        compose("--profile", "local-models", "--profile", "workflow", "stop")
         return
 
     # Parse in memory only. Expanded configuration contains secrets.
@@ -175,7 +175,9 @@ def main():
                                (provider, settings["MODEL_NAME"] or "qwen3:4b")):
             if service == "ollama" and not {model, model + ":latest"} & models:
                 sys.exit(f"Missing model. Run docker compose exec -T ollama ollama pull {model} and restart.")
-    compose("up", "--build", "-d", "--wait", "--wait-timeout", "240")
+    compose("--profile", "workflow", "stop", "leave-worker", "app")
+    profiles = ["--profile", "workflow"] if settings.get("WORKFLOW_DB_PASSWORD") else []
+    compose(*profiles, "up", "--build", "-d", "--wait", "--wait-timeout", "240")
     url = "http://127.0.0.1:" + str(app["ports"][0]["published"])
     check(url, provider == "local")
     root = Path(config["services"]["ollama"]["volumes"][0]["source"]).parent

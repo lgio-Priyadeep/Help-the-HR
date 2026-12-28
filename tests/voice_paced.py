@@ -13,7 +13,7 @@ CASES = (
 SPEEDS = (140, 175, 200)
 
 
-def generate():
+def generate(sample=None):
     # Synchronous retrieval keeps synthetic audio in memory on the host.
     lib = ctypes.CDLL("libespeak-ng.so.1")
     rate = lib.espeak_Initialize(2, 0, None, 0)
@@ -27,18 +27,21 @@ def generate():
         return 0
 
     lib.espeak_SetSynthCallback(collect)
-    for speed in SPEEDS:
+    for speed in ((150,) if sample else SPEEDS):
         if lib.espeak_SetParameter(1, speed, 0):
             raise RuntimeError("Cannot set speech speed")
         for subject, _ in CASES:
             pcm = bytearray()
-            phrase = f"How many leave days {subject} have left?".encode()
+            phrase = (sample or f"How many leave days {subject} have left?").encode()
             if lib.espeak_Synth(phrase, len(phrase) + 1, 0, 1, 0, 1, None, None):
                 raise RuntimeError("Speech generation failed")
             buf = io.BytesIO()
             with wave.open(buf, "wb") as wav:
                 wav.setparams((1, 2, rate, 0, "NONE", ""))
                 wav.writeframes(pcm)
+            if sample:
+                sys.stdout.buffer.write(buf.getvalue())
+                return
             sys.stdout.buffer.write(struct.pack(">I", buf.tell()) + buf.getvalue())
 
 
@@ -68,6 +71,8 @@ def check():
 if __name__ == "__main__":
     if sys.argv[1:] == ["generate"]:
         generate()
+    elif len(sys.argv)==3 and sys.argv[1]=="sample":
+        generate(sys.argv[2])
     elif sys.argv[1:] == ["check"]:
         sys.exit(check())
     else:

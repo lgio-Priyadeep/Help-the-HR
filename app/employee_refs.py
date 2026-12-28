@@ -15,13 +15,13 @@ DIGIT_WORD = re.compile(WORD, re.I)
 TOPIC = re.compile(r"\b(?:leave|pto|vacation|balances?)\b", re.I)
 UNCERTAIN = re.compile(
     r"\b(?:his|her|their|my (?:manager|colleague|team|coworker)['’]s) "
-    r"(?:(?:remaining|annual|available|paid) )*(?:leave|pto|vacation|balances?)\b"
+    r"(?:(?:remaining|annual|available|paid|casual|earned|sick|unpaid) )*(?:leave|pto|vacation|balances?)\b"
     r"|\b(?:our|your) (?:(?:remaining|annual|available|paid|leave|pto|vacation) )*balances?\b"
     r"|\b(?:for|and|or) (?:him|her|them|us|(?:my|his|her|their|the) "
     r"(?:manager|colleague|team|coworker|other employee))\b"
     r"|\bemployee\s+(?:id\s+)?\d+\b", re.I)
 SELF = re.compile(
-    r"\bmy (?:(?:own|remaining|unused|available|current|annual|paid|personal|sick|parental|bereavement|unpaid) )*(?:leave|balances?|pto|vacation)\b"
+    r"\bmy (?:(?:own|remaining|unused|available|current|annual|earned|casual|paid|personal|sick|parental|bereavement|unpaid) )*(?:leave|balances?|pto|vacation)\b"
     r"|\b(?:leave|pto|vacation|balances?)(?: days)?(?: is| are)?(?: left| remaining| available)? "
     r"for (?:me|myself)\b"
     r"|\b(?:leave|pto|vacation|balances?)(?: days)? (?:do i have|have i got|can i use)\b"

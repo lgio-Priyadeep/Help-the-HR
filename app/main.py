@@ -17,7 +17,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from langsmith import tracing_context
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import field_validator, BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from app import conversation, guides, tour, voice, tickets, workflow
@@ -101,7 +101,7 @@ def health():
             stage = "Staff database"
             with workflow.connect() as conn:
                 conn.execute("SELECT employee_id,manager,is_hr,revision FROM staff_account LIMIT 0")
-                conn.execute("SELECT id,state FROM leave_request LIMIT 0")
+                conn.execute("SELECT id,state FROM leave_display LIMIT 0")
                 conn.execute("SELECT id,seen FROM staff_notice LIMIT 0")
                 conn.execute("SELECT id FROM staff_audit LIMIT 0")
                 if os.getenv("TICKET_DB_PASSWORD") and os.getenv("TICKET_PROVIDER", "mock") == "mock":
@@ -136,8 +136,8 @@ def library():
 
 @app.get("/policies/{slug}/{version}", response_class=HTMLResponse)
 def policy(slug: str, version: str):
-    if version == "v1" and slug in guides.GUIDES:
-        return guides.snapshot(slug)
+    if version in ("v1","v2") and slug in guides.GUIDES:
+        return guides.snapshot(slug,version)
     try:
         with policy_connection() as conn:
             page = snapshot(conn, slug, version)
@@ -403,6 +403,16 @@ async def logout(request: Request, response: Response):
     return {"signed_out": True}
 
 
+class Records(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["inbox","events"]
+    offset: Annotated[int,Field(ge=0,le=10000000)]=0
+    subject: Annotated[str,Field(pattern=r"^E[0-9]{3}$")] | None=None
+    kind: Annotated[str,Field(pattern=r"^[a-z_]{1,30}$")] | None=None
+    case_id: UUID | None=None
+    day: date | None=None
+
+
 class View(TicketAction):
     action: Literal["dashboard", "history"]
 
@@ -410,25 +420,95 @@ class View(TicketAction):
 EmployeeCode = Annotated[str, Field(pattern=r"^E[0-9]{3}$")]
 
 
-class Submission(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    action: Literal["submit"]
+class Reviewed(TicketAction):
+    operation: UUID
+    review: Annotated[str, Field(pattern=r"^[0-9]{1,12}\.[0-9a-f]{64}$")] | None = None
+
+    @field_validator("operation", "id", mode="before", check_fields=False)
+    @classmethod
+    def to_uuid(cls,value):
+        return UUID(value) if isinstance(value,str) else value
+
+
+class Dates(Reviewed):
     manager: EmployeeCode
     id: UUID
-    starts: Annotated[str, Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")]
-    ends: Annotated[str, Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")]
+    starts: Annotated[str,Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")]
+    ends: Annotated[str,Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")]
+    first: Literal['AM','PM']='AM'
+    last: Literal['AM','PM']='PM'
 
 
-class Decision(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    action: Literal["approve", "decline", "withdraw"]
+class Submission(Dates):
+    action: Literal["submit"]
+    category: Literal["annual","casual","earned","sick","unpaid"]="annual"
+
+
+class Reschedule(Dates):
+    action: Literal["reschedule"]
+    revision: int
+
+
+class Cancellation(Reviewed):
+    action: Literal["cancel"]
+    manager: EmployeeCode
     id: UUID
+    revision: int
 
 
-Allocation = Annotated[int, Field(ge=0, le=366)]
+class Decision(Reviewed):
+    action: Literal["approve","decline","withdraw"]
+    id: UUID
+    revision: int
 
 
-class StaffEdit(TicketAction):
+Units = Annotated[int,Field(ge=0,le=732)]
+
+
+class AllocationEdit(Reviewed):
+    action: Literal["allocate"]
+    employee: EmployeeCode
+    category: Literal["annual","casual","earned","sick"]
+    units: Units
+    reason: Literal["correction","entitlement","onboarding"]
+
+
+class CalendarEdit(Reviewed):
+    action: Literal["calendar"]
+    weekdays: Annotated[list[Annotated[int,Field(ge=0,le=6)]],Field(min_length=1,max_length=7)]
+    overrides: Annotated[dict[str,bool],Field(max_length=366)]
+
+
+class RouteEdit(Reviewed):
+    action: Literal["route"]
+    employee: EmployeeCode
+    second: EmployeeCode | None
+
+
+class DelegateEdit(Reviewed):
+    action: Literal["delegate"]
+    employee: EmployeeCode
+    delegate: EmployeeCode | None
+    starts: str
+    ends: str
+
+
+class PolicyEdit(Reviewed):
+    action: Literal["policy"]
+    employee: EmployeeCode | None
+    year: int
+    annual: Units
+    casual: Units
+    sick: Units
+    earned: Units
+    cap: Units
+    expiry: Annotated[str,Field(pattern=r"^[0-9]{2}-[0-9]{2}$")]
+
+
+Allocation = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+
+
+class StaffEdit(Reviewed):
     action: Literal["edit"]
     employee: EmployeeCode
     manager: EmployeeCode | None
@@ -436,6 +516,13 @@ class StaffEdit(TicketAction):
     revision: Annotated[int, Field(ge=0, le=2147483646)]
     previous: Allocation | None
     days: Allocation
+
+    @field_validator("days")
+    @classmethod
+    def valid_change(cls,value,info):
+        if value != info.data.get("previous") and (value>366 or value*2!=int(value*2)):
+            raise ValueError("Choose up to 366 days in half-day increments.")
+        return value
 
 
 class MarkRead(TicketAction):
@@ -448,9 +535,10 @@ class QueueAction(TicketAction):
     reference: Annotated[str, Field(pattern=r"^MOCK-R[a-q]{32}$")]
 
 
+@app.post("/staff/preview")
 @app.post("/staff")
 def staff(request: Request, response: Response,
-          body: Annotated[View | Submission | Decision | StaffEdit | MarkRead | QueueAction, Body(discriminator="action")]):
+          body: Annotated[View | Records | Submission | Reschedule | Cancellation | Decision | AllocationEdit | CalendarEdit | DelegateEdit | RouteEdit | PolicyEdit | StaffEdit | MarkRead | QueueAction, Body(discriminator="action")]):
     require_local(request, "x-staff-action")
     session = active_session(request)
     if not session.tab or session.tour:
@@ -464,21 +552,24 @@ def staff(request: Request, response: Response,
     try:
         with session.lock:
             check()
-            if body.action == "history":
+            if body.action in ("events","inbox"):
+                data = workflow.records(session.actor,body)
+            elif body.action == "history":
                 data = workflow.history(session.actor)
             elif body.action == "dashboard":
                 data = workflow.dashboard(session.actor, include_team=True)
             else:
-                if body.action == "submit":
+                if body.action in ("submit","reschedule"):
                     try:
                         date.fromisoformat(body.starts)
                         date.fromisoformat(body.ends)
                     except ValueError:
                         raise HTTPException(422, "Choose valid calendar dates.") from None
-                workflow.change(session.actor, body, check)
-                session.turn += 1
-                session.context = {}
-                data = {"saved": True}
+                preview = request.url.path == "/staff/preview"
+                data = workflow.change(session.actor, body, check, session.tab, preview)
+                if not preview:
+                    session.turn += 1
+                    session.context = {}
             check()
             return data
     except psycopg.Error:

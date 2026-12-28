@@ -38,6 +38,7 @@ def migrate():
         conn.execute("GRANT CREATE ON SCHEMA public TO migrator")
 
     with connect("migrator", "MIGRATION_PASSWORD") as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(4102,0)")
         conn.execute((ROOT / "001_foundation.sql").read_text())
         conn.execute((ROOT / "002_policy.sql").read_text())
         if ticket:
@@ -48,6 +49,11 @@ def migrate():
             conn.execute((ROOT / "005_management.sql").read_text())
             if ticket:
                 conn.execute((ROOT / "006_staff_queue.sql").read_text())
+            conn.execute((ROOT / "007_leave.sql").read_text())
+        elif not conn.execute("SELECT to_regclass('leave_install')").fetchone()[0]:
+            conn.execute("""CREATE OR REPLACE VIEW annual_lookup AS SELECT employee_id,leave_year,
+                allocated_days-used_days AS remaining,updated_at FROM leave_balance""")
+            conn.execute("GRANT SELECT ON annual_lookup TO leave_reader")
 
 
 if __name__ == "__main__":
