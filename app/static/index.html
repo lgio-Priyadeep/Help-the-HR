@@ -6,9 +6,10 @@
   <title>Employee helpdesk</title>
   <link rel="stylesheet" href="/static/style.css?v=life5">
   <script src="/static/app.js?v=life5" defer></script>
-  <script src="/static/staff.js?v=5" defer></script>
+  <script src="/static/staff.js?v=6" defer></script>
   <script src="/static/management.js?v=2" defer></script>
   <script src="/static/lifecycle.js?v=1" defer></script>
+  <script src="/static/attendance.js?v=2" defer></script>
   <script src="/static/practice.js?v=2" defer></script>
 </head>
 <body>
@@ -62,6 +63,7 @@
         </div>
         <p id="staff-message" aria-live="polite"></p>
         <div id="ledger"></div>
+        <details id="attendance"><summary>Attendance</summary><div id="attendance-panel"></div></details>
         <details id="workplace"><summary>My workplace</summary><div id="life-panel"></div></details>
         <div id="management"></div>
         <details id="requests">

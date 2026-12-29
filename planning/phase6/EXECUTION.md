@@ -1,0 +1,34 @@
+# Phase 6 execution · 29 December 2026
+
+Local Linux x86-64, PostgreSQL 16, Docker Compose, Python 3.12, Playwright Core 1.58.2 and Chromium. Reliability base 02e7f3b. The [candidate manifest](candidate.sha256) identifies 215 files in the disposable test copy. SHA-256 of the manifest is 85faa0179484bdb9df6f3076f8137203c45cffdaa7456fc6bdf858bdc8ee91ad. Verify from the repository root with `sha256sum -c --quiet planning/phase6/candidate.sha256`. The manifest excludes local checkpoint documents, templates and Phase 6 planning and execution evidence. The run used fictional data, local inference, mock tickets and synthetic speech.
+
+## Gate checks
+
+| Gate | Probe and observed result |
+| --- | --- |
+| A | `bash tests/attendance_upgrade.sh` restored populated Phase 5 SQL, injected a failure after migration and verified rollback. Replayed twice, compared original business rows, installation timestamp and event history, restored the upgraded dump and checked access. Missing marker, wrong version, missing index and excess grant controls failed closed. `bash tests/lifecycle_modes.sh` covered eight workflow and ticket configurations plus credential rotation. The disabled stack returned healthy app status and 503 on staff login. The version 6 marker survived disable and re-enable. The workflow writer lost SELECT while disabled and the worker passed readiness after re-enable. |
+| B | `tests.test_attendance` exercised exact half boundaries, missing dates, leap day, weekend and calendar overrides. Real database clock denied pre-install and incomplete PM work. The isolated clock test selected the higher ID on an effective-date tie and excluded a closed Saturday despite a later calendar. |
+| C | Tuesday AM leave and work approvals ran in both orders. Leave first invalidated the work review with 409. Work first produced a visible conflict with zero effective work. HR cleared the conflict. Future amendment, cancellation and withdrawal kept the previous approved slots until decision. Expired cancellation and departure trimming kept Wednesday coverage and removed Thursday. |
+| D | The unit suite checked 56 state, command and coverage combinations. Preview, denial, rollback and identical retries added no duplicate events. Rejecting a removal retained accepted work. The reference journey recorded six events and left the leave charge at 0.5 day. |
+| E | Transfer revoked both manager sessions. Stale sessions returned 401 and unrelated subjects returned 404. Wrong command role returned 403. A scheduled cutoff took effect with the worker stopped. Emergency HR replacement resolved a pending approval after closure. |
+| F | Twenty concurrent decision pairs and two ordered pairs each produced one 200, one 409 and one decision event. Cross-tab preview failed. Exact replay returned saved, changed UUID payload failed, lock timeout returned 503 and injected insert failure rolled back. Five-minute and midnight boundaries rejected stale confirmation. |
+| G | Groups of 50 and one paged through history and pending reviews. Resolved entries disappeared and cutoff removed manager access. Chromium at 375 px exercised cancellation, keyboard confirmation, selection changes, delayed responses and logout. |
+| H | Independent HTTP and browser projects ran the Monday-to-Wednesday journey with the clock starting on 2030-01-06 UTC. E903 activated at 09:00 Monday. E923 repeated the browser journey. Each ended with zero worked halves, one approved leave half, six events and no Wednesday AM. Two restarts preserved exact JSON history. |
+
+## Final acceptance
+
+**A–J passed locally.** The [sanitized results](results.txt) include both independent attendance projects, supplementary probes and the regression run. All 156 tests passed twice, once on the fresh stack and once in isolated leave. Seven additional ticket tests passed. Acceptance cases 0–10, private MCP, policy, staff, management and lifecycle checks passed. The launcher recovered after MCP readiness returned 503 while liveness stayed at 200. Two subsequent starts passed sign-in, citation and private leave verification.
+
+The regression covered 198 lifecycle trials, 36 leave races and six ordered leave conflicts, plus 22 attendance decision pairs per attendance project. Both batches of 100 ticket confirmations produced one mock creation each. Nine paced WAV and nine Chromium recordings passed. Five staff balance phrases and four lifecycle speech cases passed. Browser checks covered practice, staff, management, leave, lifecycle and attendance. The attendance history matched after two restarts in each isolated run.
+
+The workflow includes attendance tests on both Docker architectures and native unit discovery. This execution used local Linux amd64. Hosted CI, native Windows and macOS, ARM64 and physical audio remain outside this run. The candidate is local for review. Cleanup verified no containers, volumes, networks or tagged images for the 19 identified disposable projects.
+
+## Reproduction
+
+Use a disposable checkout with fresh local configuration. Run `python3 -I planning/phase6/test_plan.py`, `bash tests/attendance_upgrade.sh`, `bash tests/attendance_fixture.sh` and `bash tests/attendance_fixture.sh --browser`. The fixture copies the source to a temporary directory and redirects SQL and review clocks only there. Use the [extra checks](extra_checks.py) as tests/extra.py in that disposable copy with the fixture runner invoking tests.extra instead of tests.attendance_live. The ordinary app uses PostgreSQL time.
+
+For a fresh real-clock stack use `python3 -I start.py --port 18634 --models PATH_TO_MODELS` and `docker compose run --rm -T --no-deps -e DISPOSABLE=yes migrate python -m tests.attendance_live --real-clock`. Run the [reliability workflow](../../.github/workflows/reliability.yml) commands on that stack with the same port. Use `--speech` on the lifecycle browser test, `python3 tests/voice_paced.py generate | docker compose exec -T app python -m tests.voice_paced check`, `node tests/browser_voice.cjs` and `python3 tests/staff_speech.py --disposable E989`. Run `bash tests/ticket_isolated.sh` and `bash tests/leave_isolated.sh --live` in separate projects.
+
+## Findings and fixes
+
+The first migration mixed regprocedure and regclass in COALESCE. Casting the function OID fixed the disabled installation path. Readiness started a transaction too early for the dashboard isolation level. Committing the readiness read before returning the connection restored the staff paths. Offline unit discovery required workflows disabled until PostgreSQL started. The browser selector needed the accessible label separator. A pending rollback fixture polluted the pagination test. Withdrawing it and following the second HR queue page restored the expected scope. The final runs used Playwright Core 1.58.2 with its matching Chromium build.

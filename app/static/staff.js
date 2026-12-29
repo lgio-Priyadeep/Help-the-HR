@@ -23,6 +23,7 @@ function staffSession(employee, tab) {
   staffTab = tab;
   staffActor = employee;
   resetWorkplace();
+  resetAttendance();
   staff.removeAttribute("aria-busy");
   byId("refresh").disabled = false;
   logout.hidden = !employee;
@@ -51,6 +52,7 @@ async function staffPost(path, body) {
     const data = await response.json();
     if (!response.ok) {
       const error = new Error(data.detail || "Service unavailable.");
+      error.status = response.status;
       error.input = response.status === 422;
       throw error;
     }

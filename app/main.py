@@ -20,7 +20,7 @@ from langsmith import tracing_context
 from pydantic import field_validator, BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import documents, lifecycle, access, conversation, guides, tour, voice, tickets, workflow
+from app import attendance, documents, lifecycle, access, conversation, guides, tour, voice, tickets, workflow
 from app.handbook import Handbook
 from app.deadline import question_budget
 from app.graph import Answer, build_graph
@@ -45,6 +45,9 @@ async def lifespan(app):
     app.state.handbook = Handbook()
     app.state.graph = build_graph(app.state.providers, policy_connection, make_lookup())
     tickets.configured()
+    if os.getenv("WORKFLOW_DB_PASSWORD"):
+        with workflow.connect():
+            pass
     app.state.ticket_slots = asyncio.Semaphore(128)
     with ThreadPoolExecutor(max_workers=8) as pool:
         app.state.ticket_pool = pool
@@ -557,7 +560,7 @@ class QueueAction(TicketAction):
 @app.post("/staff/preview")
 @app.post("/staff")
 def staff(request: Request, response: Response,
-          body: Annotated[lifecycle.Command | lifecycle.People | View | Records | Submission | Reschedule | Cancellation | Decision | AllocationEdit | CalendarEdit | DelegateEdit | RouteEdit | PolicyEdit | StaffEdit | MarkRead | QueueAction, Body(discriminator="action")]):
+          body: Annotated[attendance.View | attendance.Queue | attendance.Change | lifecycle.Command | lifecycle.People | View | Records | Submission | Reschedule | Cancellation | Decision | AllocationEdit | CalendarEdit | DelegateEdit | RouteEdit | PolicyEdit | StaffEdit | MarkRead | QueueAction, Body(discriminator="action")]):
     require_local(request, "x-staff-action")
     session = active_session(request)
     if not session.tab or session.tour:
@@ -574,7 +577,14 @@ def staff(request: Request, response: Response,
             access.check(session)
             if request.url.path=="/staff/preview" and body.action in ("read","start","resolve","people","history","dashboard","events","inbox"):
                 raise HTTPException(422,"Select a command to review.")
-            if body.action=="people":
+            if isinstance(body, (attendance.View, attendance.Queue, attendance.Change)):
+                preview = request.url.path == "/staff/preview"
+                data = attendance.handle(session, body, check, preview)
+                if isinstance(body, attendance.Change) and not preview:
+                    session.turn += 1
+                    session.context = {}
+                return data
+            elif body.action=="people":
                 data=lifecycle.view(session,body)
             elif body.action=="lifecycle":
                 preview=request.url.path=="/staff/preview"
@@ -603,7 +613,11 @@ def staff(request: Request, response: Response,
             check()
             access.check(session)
             return data
-    except (psycopg.IntegrityError,psycopg.errors.LockNotAvailable):
+    except psycopg.errors.LockNotAvailable:
+        if isinstance(body, (attendance.View, attendance.Queue, attendance.Change)):
+            raise HTTPException(503, "Records busy. Refresh and retry.") from None
+        raise HTTPException(409,"Records changed. Refresh and review.") from None
+    except psycopg.IntegrityError:
         raise HTTPException(409,"Records changed. Refresh and review.") from None
     except psycopg.Error:
         raise HTTPException(503, "Service unavailable. Refresh your records before retrying.") from None

@@ -103,6 +103,9 @@ jobs:
           bash tests/leave_upgrade.sh
           bash tests/lifecycle_upgrade.sh
           bash tests/lifecycle_modes.sh
+          bash tests/attendance_upgrade.sh
+          bash tests/attendance_fixture.sh
+          docker compose run --rm -T --no-deps -e DISPOSABLE=yes migrate python -m tests.attendance_live --real-clock
           for test in ledger_live leave_races leave_recovery; do
             docker compose run --rm -T --no-deps -e DISPOSABLE=yes migrate python -m tests.$test
           done
@@ -117,6 +120,7 @@ jobs:
           node tests/browser_management.cjs http://127.0.0.1:8012 --disposable
           node tests/browser_leave.cjs http://127.0.0.1:8012 --disposable
           node tests/browser_lifecycle.cjs http://127.0.0.1:8012 --disposable
+          bash tests/attendance_fixture.sh --browser
       - run: |
           docker compose --profile workflow stop leave-worker
           for test in lifecycle_recovery lifecycle_races; do

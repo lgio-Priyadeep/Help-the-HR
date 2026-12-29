@@ -17,7 +17,7 @@ try {
     }
     docker compose -f docker-compose.yml -p $project run --rm --no-deps -e MODEL_PROVIDER -e OLLAMA_BASE_URL -e MCP_SERVICE_SECRET=synthetic-test-only -e DISPOSABLE=yes migrate python -m tests.policy_db $mode
     if (!$Live) {
-        docker compose -f docker-compose.yml -p $project run --rm --no-deps app python -m unittest discover -v
+        docker compose -f docker-compose.yml -p $project run --rm --no-deps -e WORKFLOW_DB_PASSWORD= app python -m unittest discover -v
     }
 } finally {
     docker compose -f docker-compose.yml -p $project --profile local-models down -v --rmi local

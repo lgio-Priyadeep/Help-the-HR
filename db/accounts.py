@@ -37,7 +37,7 @@ def provision(
     with connect("migrator", "MIGRATION_PASSWORD") as db:
         db.row_factory = dict_row
         access.lock(db, True)
-        if db.execute("SELECT 1 FROM lifecycle_install WHERE version=5").fetchone() is None:
+        if db.execute("SELECT 1 FROM lifecycle_install WHERE version=5 AND attendance_ready()").fetchone() is None:
             raise ValueError("Upgrade the workflow database first.")
         prior = db.execute(
             "SELECT fingerprint FROM life_event WHERE actor='operator' AND operation=%s", (operation,)

@@ -18,7 +18,7 @@ def connect(*,worker=False):
     key="WORKER_DB_PASSWORD" if worker else "WORKFLOW_DB_PASSWORD"
     if not os.getenv(key):
         raise HTTPException(503, "Staff accounts are disabled. Ask the operator to enable workflows.")
-    return psycopg.connect(
+    db = psycopg.connect(
         host="db",
         dbname="helpdesk",
         user="lifecycle_worker" if worker else "workflow_writer",
@@ -27,6 +27,14 @@ def connect(*,worker=False):
         options="-c statement_timeout=4000 -c lock_timeout=2500",
         row_factory=dict_row,
     )
+    try:
+        if not db.execute("SELECT attendance_ready() AS ready").fetchone()["ready"]:
+            raise psycopg.OperationalError("Attendance upgrade incomplete")
+        db.commit()
+        return db
+    except Exception:
+        db.close()
+        raise
 
 
 def authenticate(key):

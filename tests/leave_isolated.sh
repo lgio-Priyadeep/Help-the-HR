@@ -34,7 +34,7 @@ cleanup() {
 compose config --quiet
 trap cleanup EXIT
 compose build -q app mcp migrate
-compose run --rm --no-deps app python -m unittest discover
+compose run --rm --no-deps -e WORKFLOW_DB_PASSWORD= app python -m unittest discover
 compose up -d --wait mcp
 check fixtures
 compose stop mcp

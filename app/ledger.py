@@ -15,6 +15,10 @@ def require(ok, message="The request changed. Refresh and review again.", status
         raise HTTPException(status, message)
 
 
+def working_day(day, calendar):
+    return calendar.get("overrides", {}).get(str(day), day.weekday() in calendar.get("weekdays", range(5)))
+
+
 def slots(start, end, today, first="AM", last="PM", calendar=None):
     calendar = calendar or {}
     require(
@@ -25,7 +29,7 @@ def slots(start, end, today, first="AM", last="PM", calendar=None):
     parts = []
     day = start
     while day <= end:
-        if calendar.get("overrides", {}).get(str(day), day.weekday() in calendar.get("weekdays", range(5))):
+        if working_day(day, calendar):
             for half in ("AM", "PM"):
                 if (start, first) <= (day, half) <= (end, last):
                     parts.append(str(day) + half)

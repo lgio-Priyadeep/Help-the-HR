@@ -46,6 +46,7 @@ def migrate():
 
     with connect("migrator", "MIGRATION_PASSWORD") as conn:
         conn.execute("SELECT pg_advisory_xact_lock(4102,0)")
+        conn.execute("SELECT pg_advisory_xact_lock(4101,0)")
         conn.execute((ROOT / "001_foundation.sql").read_text())
         conn.execute((ROOT / "002_policy.sql").read_text())
         if ticket:
@@ -64,6 +65,12 @@ def migrate():
 
         if os.getenv("WORKFLOW_DB_PASSWORD") or conn.execute("SELECT coalesce(to_regclass('life_person'),to_regclass('lifecycle_install'))").fetchone()[0]:
             conn.execute((ROOT / "008_lifecycle.sql").read_text())
+        enabled = bool(os.getenv("WORKFLOW_DB_PASSWORD"))
+        if enabled or conn.execute("""SELECT coalesce(to_regclass('attendance_install'),
+                to_regclass('attendance_event'),to_regclass('attendance_event_id_seq'),
+                to_regclass('attendance_latest'),to_regprocedure('attendance_ready()')::oid)""").fetchone()[0]:
+            conn.execute("SELECT set_config('helpdesk.attendance',%s,true)", ("on" if enabled else "off",))
+            conn.execute((ROOT / "009_attendance.sql").read_text())
 
 
 if __name__ == "__main__":

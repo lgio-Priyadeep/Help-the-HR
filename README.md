@@ -103,6 +103,14 @@ docker compose run --rm --no-deps migrate python -m db.accounts bootstrap E203 -
 - In **Leave settings**, HR can adjust paid allocations in half-days, publish tomorrow’s working calendar, configure a second reviewer, assign or revoke a dated delegate and set next year's grants. A personal grant override expires after its designated year. Organization defaults persist. Annual carry uses at most five unused base days through March 31 by default. Carried days never roll again. Use **Leave history** for searchable changes. These are fictional defaults.
 - The workflow worker runs on launch and every ten minutes. Pending reminders and upcoming leave alerts stay in the app. See the [upgrade and recovery instructions](RUNBOOK.md#phase-4-upgrade-and-recovery) before updating an existing installation.
 
+## Record attendance
+
+Open **Attendance**, choose an employee and select up to 31 days. AM runs from midnight to noon UTC. PM runs from noon to midnight UTC. Only completed working halves within employment and after installation appear. A missing entry means no work has been recorded.
+
+Choose **Submit work** and confirm the review. A manager or HR reviewer can approve or reject it in **Pending reviews**. Use **Request removal** to correct accepted work. Withdraw a pending request before replacing it. HR can record or clear work for another employee and resolve pending corrections after departure.
+
+Approved leave takes precedence in the worked total. If leave is approved after work, the panel flags a conflict and keeps the original decision in history. HR can clear that work. Attendance never changes leave balances. See [upgrade and recovery](RUNBOOK.md#attendance-upgrade-and-recovery) for existing databases.
+
 ## Review a support ticket
 
 New installations use the local PostgreSQL mock. For an existing private configuration run `python3 -I _tools/init_demo.py --add-ticket-password` before rebuilding. A missing or blank ticket password disables offers. The demo uses synthetic identities and a single app worker. Keep it on loopback.

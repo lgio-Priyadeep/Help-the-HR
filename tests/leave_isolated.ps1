@@ -14,7 +14,7 @@ try {
     Invoke-LeaveCheck outage
     docker compose -f docker-compose.yml -p $project up -d --wait mcp
     docker compose -f docker-compose.yml -p $project exec -T mcp python -m tests.private_live
-    docker compose -f docker-compose.yml -p $project run --rm --no-deps app python -m unittest discover
+    docker compose -f docker-compose.yml -p $project run --rm --no-deps -e WORKFLOW_DB_PASSWORD= app python -m unittest discover
 } finally {
     docker compose -f docker-compose.yml -p $project down -v --rmi local
 }

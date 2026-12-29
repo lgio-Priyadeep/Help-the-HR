@@ -6,6 +6,7 @@
 !app/static/app.js
 !app/static/staff.js
 !app/static/lifecycle.js
+!app/static/attendance.js
 !app/static/management.js
 !app/static/practice.js
 !app/static/style.css

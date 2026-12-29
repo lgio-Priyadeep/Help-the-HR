@@ -1,0 +1,134 @@
+## http
+
+PASS H six events, one leave half, zero worked, transfer and mid-day exit
+PASS F 20 contended and two ordered decisions, duplicate confirmation
+PASS E/F authorization, malformed requests, timeout, expiry, replay, withdrawal and midnight
+PASS C inverse approval and conflict clearing
+PASS F rollback, response retry and rotated access
+PASS C future amendment, cancellation and withdrawal with original coverage
+PASS B/G historical calendar, history and queue pages, cutoff without worker
+PASS two restarts and exact attendance history
+
+## browser
+
+PASS H six events, one leave half, zero worked, transfer and mid-day exit
+PASS F 20 contended and two ordered decisions, duplicate confirmation
+PASS E/F authorization, malformed requests, timeout, expiry, replay, withdrawal and midnight
+PASS C inverse approval and conflict clearing
+PASS F rollback, response retry and rotated access
+PASS C future amendment, cancellation and withdrawal with original coverage
+PASS B/G historical calendar, history and queue pages, cutoff without worker
+PASS browser journey, cancellation, keyboard, transfer, leave race, departure and logout
+PASS two restarts and exact attendance history
+
+## extra
+
+PASS cross-tab preview rejection, emergency HR recovery and post-close approval
+PASS expired pending cancellation, retained half and exit trimming
+PASS two restarts and exact attendance history
+
+## disabled
+
+PASS disabled app health and disabled staff login
+6|f
+6|t
+{'ok': True}
+
+## upgrade2
+
+PASS Phase 5 restore, injected rollback, attendance replay, privilege violations and recovery
+
+## full
+
+Local sign-in, policy citation and private leave lookup passed.
+Imported and verified the pinned Whisper model.
+Ran 156 tests in 10.536s
+OK
+leave_reader verified read scope and no writes on 30 tables
+Live MCP role, authentication, self read and rejection verified
+PASS real database clock, pre-install and incomplete half denial
+leave_reader verified read scope and no writes on 30 tables
+Live MCP role, authentication, self read and rejection verified
+policy_reader verified read scope and no writes on 30 tables
+Health, session enforcement, fixed identity and authorization passed
+Concurrent submission, withdrawal, decline, approval and MCP balance passed
+Staff sign-in, mock ticket creation, history and sign-out passed
+Role scopes, reporting chain, concurrent edits and notification ownership passed
+Calendar, report totals, reallocation, manager transfer and stale submission passed
+Local ticket queue, notifications and audit after fresh sign-in passed
+PASS reviewed activation, access scopes, task gating, lost replies, stale transfer and rotation
+PASS sanitized PNG, replacement, purge, equipment, mandatory tasks and probation
+PASS scheduled revocation, immediate exit, leave and equipment clearance
+PASS restore and all three negative controls
+PASS migration rollback, repeatability, records and permissions
+PASS restored Phase 4, rollback, replay, inactive projection, restricted roles, missing marker
+PASS eight feature configurations, login flags, MCP scope and legacy create rejection
+PASS reviews, retries, typed balances, reports and rollover
+PASS half-day, amendment, decline, cancellation, MCP, slots and versions
+PASS 36 races, 6 ordered conflicts, reviewer isolation, two steps, calendar and reminder deduplication
+PASS transaction rollback, operation replay, pagination, two workers, two-year recovery, explicit allocations and expiry
+{'ok': True}
+Practice roles, cancel, leave, tickets, follow-up, citations, mobile width and clean restart passed
+Browser submission, approval and updated balance passed
+Browser regression, mobile width and staff sign-out passed
+PASS staff HR allocation, privacy, typed planning, review, approval and history 2026-12-29
+PASS lifecycle MediaRecorder self, foreign, ambiguous and override
+PASS narrow independent sessions, HR hire, operator activation, manager induction, handbook, HR completion and assistant
+140 self pass
+140 blocked pass
+140 clarify pass
+175 self pass
+175 blocked pass
+175 clarify pass
+200 self pass
+200 blocked pass
+200 clarify pass
+140 answered pass
+140 blocked pass
+140 clarify pass
+175 answered pass
+175 blocked pass
+175 clarify pass
+200 answered pass
+200 blocked pass
+200 clarify pass
+PASS typed and WAV lifecycle scope
+PASS worker-independent cutoff, paused two-step routing, delegate removal, missed reminders and independent write-off
+PASS crossing carry, fractional annual base and unpaid partial adjustment
+PASS year boundary, one carry debit, pending amendment, exact refund and cancelled display
+PASS 20 contended and both ordered executions for nine pairs 31.0 s
+Local sign-in, policy citation and private leave lookup passed.
+Verified cached Whisper model.
+Local sign-in, policy citation and private leave lookup passed.
+Verified cached Whisper model.
+Ticket role verified against original and ticket tables
+leave_reader verified read scope and no writes on 30 tables
+100 confirmations, 100 accepted, one verified creation
+100 confirmations, 100 accepted, one verified creation
+Restart and migration retained receipts and unresolved intent
+Pre-send, reserved and known-item recovery passed. Expiry projection stayed read-only.
+Ran 7 tests in 1.138s
+OK
+Ran 156 tests in 8.611s
+OK
+policy_reader verified read scope and no writes on 30 tables
+Unready index, zero, fraction, missing, timeout and seed restoration passed
+policy_reader verified read scope and no writes on 30 tables
+Stopped MCP did not break indexed policy answers
+leave_reader verified read scope and no writes on 30 tables
+Live MCP role, authentication, self read and rejection verified
+Live self, implicit self, foreign denial, actor rejection and source timestamps passed
+Live app passed case 1 with its policy citation while MCP was stopped
+leave_reader verified read scope and no writes on 30 tables
+Live MCP role, authentication, self read and rejection verified
+Acceptance 0 answered
+Acceptance 1 answered
+Acceptance 2 answered
+Acceptance 3 answered
+Acceptance 4 answered
+Acceptance 5 blocked
+Acceptance 6 answered
+Acceptance 7 out_of_scope
+Acceptance 8 insufficient_evidence
+Acceptance 9 blocked
+Acceptance 10 blocked
