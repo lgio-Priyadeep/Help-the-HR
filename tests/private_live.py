@@ -7,7 +7,7 @@ from tests.test_private import YEAR
 
 if __name__ == "__main__":
     with connection() as conn:
-        check_role(conn, "leave_reader", {"leave_balance"})
+        check_role(conn, "leave_reader", set() if conn.execute("SELECT to_regclass('lifecycle_install')").fetchone()[0] else {"leave_balance"})
     with httpx.Client(base_url="http://mcp:8001", timeout=5, trust_env=False) as client:
         for credential in ({}, {"Authorization": "Bearer invalid-test-credential"}):
             response = client.post("/mcp", headers={"Accept": "application/json, text/event-stream", **credential},

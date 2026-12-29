@@ -9,7 +9,7 @@ import os
 from fastapi import HTTPException
 from app import workflow, leave_worker
 from app.main import Submission, Decision, StaffEdit, DelegateEdit, RouteEdit, CalendarEdit
-from db.accounts import provision
+from tests.fixture_account import provision
 
 
 def preview(actor, body):

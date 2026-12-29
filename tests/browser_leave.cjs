@@ -15,7 +15,7 @@ assert.equal(service.environment.TICKET_PROVIDER,"mock");
  const errors=[];
  try {
   async function login(id,...args){
-    const key=compose("run","--rm","-T","--no-deps","migrate","python","-m","db.accounts","create",id,...args).trim().split(/\s+/).pop();
+    const key=compose("run","--rm","-T","--no-deps","-e","DISPOSABLE=yes","migrate","python","-m","tests.fixture_account","create",id,...args).trim().split(/\s+/).pop();
     const p=await browser.newPage({viewport:{width:375,height:740}});
     p.setDefaultTimeout(9000);
     p.on("pageerror",e=>errors.push(e.message));

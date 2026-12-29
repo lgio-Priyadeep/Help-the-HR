@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace as Body
 from uuid import uuid4
 from app import ledger, workflow
-from db.accounts import provision
+from tests.fixture_account import provision
 from mcp_server.main import read_balance
 
 

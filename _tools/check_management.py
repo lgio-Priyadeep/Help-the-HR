@@ -18,9 +18,11 @@ def verify():
     hr_key = create("E821", "--hr")
     hr = Client(url, hr_key)
     other = Client(url, hr_key)
-    manager = Client(url, create("E822"))
+    manager_key=create("E822")
+    manager = Client(url,manager_key)
     employee = Client(url, create("E823", "--manager", "E822"))
-    new = Client(url, create("E824"))
+    new_key = create("E824")
+    new = Client(url, new_key)
     today = date.fromisoformat(hr.desk()["today"])
 
     def edit(code="E823"):
@@ -64,6 +66,10 @@ def verify():
         manager.desk("approve", id=ident)
         hr.desk("edit", (409,), **dict(edit(), days=0))
         hr.desk("edit", **dict(edit(), manager="E824", days=7))
+        manager.desk(expected=(401,))
+        new.desk(expected=(401,))
+        new = Client(url, new_key)
+        manager = Client(url, manager_key)
         assert employee.desk()["remaining"] == 6 and employee.desk()["manager"] == "E824"
         assert not manager.desk()["requests"] and "calendar" not in manager.desk()
         assert new.desk()["calendar"][0]["status"] == "approved"

@@ -106,7 +106,13 @@ function render(result, spoken) {
     });
   }
   let privateAnswer = false;
+  let workplace = false;
   for (const source of result.sources) {
+    if (source.label === "My workplace") {
+      workplace = privateAnswer = true;
+      button(nextStep, "Open my records", () => openWorkplace(source.page));
+      continue;
+    }
     if (source.label === "Leave planner" && source.starts && source.ends) {
       privateAnswer = true;
       button(nextStep, "Review dates", () => reviewDates(source));
@@ -138,7 +144,7 @@ function render(result, spoken) {
   try {
     const voice = speech.getVoices().find(v => v.localService && /^en\b/i.test(v.lang));
     if (privateAnswer && !voice) return;
-    const message = new SpeechSynthesisUtterance(result.text);
+    const message = new SpeechSynthesisUtterance(workplace ? "Open your private records for details." : result.text);
     if (voice) message.voice = voice;
     speech.speak(message);
   } catch {

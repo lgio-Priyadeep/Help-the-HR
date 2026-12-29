@@ -150,6 +150,12 @@ def staff_plan(session,category,start,end,first,last):
         raise HTTPException(409,"Ask your operator to assign an approving manager first.")
     today = view['today']
     parts = ledger.slots(start,end,today,first,last,view['calendar_rule'])
+    if getattr(session,"epoch",None):
+        from app import access
+        with workflow.connect() as db:
+            access.lock(db)
+            access.verify(db,session.actor,session.epoch)
+            access.routing(db,session.actor,dict(route=[view["manager"]],slots=parts))
     occupied = {p for r in view['requests'] if r['employee_id']==session.actor
                 and r['state'] in ('approved','pending') for p in r['slots']+(r['original'] or {}).get('slots',[])}
     if occupied.intersection(parts):
@@ -231,6 +237,9 @@ def respond(question, session, handbook, catalog, fallback, providers=None):
     text = strip_thanks(state["text"].lower())
     key = clean(text)
     context = session.context
+    from app import life_answers
+    local=life_answers.answer(session,state,text)
+    if local:return local
     if key in ("start over", "clear conversation", "forget this conversation"):
         return dict(answer=Answer(status="answered", text="Conversation cleared.", sources=[]))
     # Only the local full-match parser sees ISO dates. Keep the masked transcript

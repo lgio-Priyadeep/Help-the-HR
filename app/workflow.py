@@ -11,17 +11,18 @@ from fastapi import HTTPException
 import psycopg
 from psycopg.rows import dict_row
 
-from app import management, tickets, ledger
+from app import access, management, tickets, ledger
 
 
-def connect():
-    if not os.getenv("WORKFLOW_DB_PASSWORD"):
+def connect(*,worker=False):
+    key="WORKER_DB_PASSWORD" if worker else "WORKFLOW_DB_PASSWORD"
+    if not os.getenv(key):
         raise HTTPException(503, "Staff accounts are disabled. Ask the operator to enable workflows.")
     return psycopg.connect(
         host="db",
         dbname="helpdesk",
-        user="workflow_writer",
-        password=os.environ["WORKFLOW_DB_PASSWORD"],
+        user="lifecycle_worker" if worker else "workflow_writer",
+        password=os.environ[key],
         connect_timeout=3,
         options="-c statement_timeout=4000 -c lock_timeout=2500",
         row_factory=dict_row,
@@ -31,11 +32,11 @@ def connect():
 def authenticate(key):
     with connect() as db:
         account = db.execute(
-            "SELECT employee_id FROM staff_account WHERE key_digest=%s", (sha256(key.encode()).hexdigest(),)
+            "SELECT * FROM life_login(%s)", (sha256(key.encode()).hexdigest(),)
         ).fetchone()
         if not account:
             raise HTTPException(401, "Check your sign-in key.")
-        return account["employee_id"]
+        return account["employee_id"],account["epoch"]
 
 
 def workdays(start, end, today):
@@ -63,14 +64,19 @@ def digest(data):
     return sha256(json.dumps(data, sort_keys=True, default=str, separators=(",", ":")).encode()).hexdigest()
 
 
-def change(actor, body, check, tab, preview=False):
+def change(actor, body, check, tab, preview=False,epoch=None):
     with connect() as db:
-        if preview:
-            db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        admin = body.action in ("edit", "calendar", "route", "delegate", "policy", "allocate")
+        access.lock(db,admin)
+        def authorized():
+            check()
+            if epoch is not None:
+                access.verify(db,actor,epoch)
+        authorized()
         if body.action in ("read", "start", "resolve"):
             ledger.require(not preview, "No preview available.", 422)
             management.manage(db, actor, body, today_utc(db))
-            check()
+            authorized()
             return {"saved": True}
         ledger.require(preview or body.review, "Review the action before confirming.", 422)
         admin = body.action in ("edit", "calendar", "route", "delegate", "policy", "allocate")
@@ -90,7 +96,7 @@ def change(actor, body, check, tab, preview=False):
                 ledger.require(found, "Request unavailable.", 404)
                 employee = found["employee_id"]
         db.execute("SELECT pg_advisory_xact_lock(4100,%s)", (int(employee[1:]),))
-        check()
+        authorized()
         today = today_utc(db)
         payload = body.model_dump(mode="json", exclude={"review"})
         fingerprint = digest(payload)
@@ -106,10 +112,14 @@ def change(actor, body, check, tab, preview=False):
         if admin:
             from app import leave_admin
 
+            for target in (getattr(body,"employee",None),getattr(body,"second",None),getattr(body,"delegate",None),getattr(body,"manager",None)):
+                if target: ledger.require(access.eligible(db,target),"Choose current staff.")
             summary, context = leave_admin.prepare(db, actor, body, today, config)
         else:
             prepared = ledger.prepare(db, actor, employee, body, today, config)
             old, new, balances, eligible, recipients = prepared
+            if body.action in ("submit","approve","reschedule","cancel"):
+                access.routing(db,employee,old["proposal"] if body.action=="approve" else new["proposal"], existing=body.action=="approve")
             doc = new["proposal"] or old["proposal"]
             summary = dict(
                 employee=employee,
@@ -137,7 +147,7 @@ def change(actor, body, check, tab, preview=False):
         else:
             ledger.apply(db, actor, body, today, prepared)
         db.execute("INSERT INTO leave_receipt VALUES(%s,%s,%s)", (actor, body.operation, fingerprint))
-        check()
+        authorized()
         ledger.require(today_utc(db) == today, "The date changed. Refresh before continuing.")
         return {"saved": True}
 
@@ -153,7 +163,7 @@ def dashboard(actor, *, include_team=False):
         rows = db.execute(
             """SELECT *,employee_id IN
             (SELECT employee_id FROM staff_account WHERE manager=%s) AS direct
-            FROM leave_display WHERE employee_id=%s OR
+            FROM lifecycle_leave WHERE employee_id=%s OR
             (state!='pending' AND display->'route'->>0=%s AND employee_id IN
                 (SELECT employee_id FROM staff_account WHERE manager=%s)) OR
             (deadline>%s AND (proposal->'route'->>step=%s OR proposal->'route'->>step=ANY(%s::text[])))
@@ -163,6 +173,7 @@ def dashboard(actor, *, include_team=False):
         requests = []
         for raw in rows:
             r = ledger.effective(raw, today)
+            if r["employee_id"] in config.get("_inactive",{}):continue
             if (
                 actor != r["employee_id"]
                 and actor not in ledger.reviewers(r, config, today)
@@ -208,7 +219,7 @@ def dashboard(actor, *, include_team=False):
             else {}
         )
         if account["is_hr"] and include_team:
-            extra["rules"] = config
+            extra["rules"] = {k:v for k,v in config.items() if not k.startswith("_")}
         stamp = db.execute("SELECT clock_timestamp() stamp").fetchone()["stamp"].isoformat()
         return dict(
             **extra,

@@ -62,6 +62,7 @@ def rules(db, today):
         schedule = future["settings"]
         schedule["overrides"][str(today)] = now_open
         result.setdefault("calendar", {})["*"] = dict(schedule, version=future["id"])
+    result["_inactive"]={r["employee_id"]:True for r in db.execute("SELECT employee_id FROM life_person WHERE NOT life_access(employee_id,epoch)")}
     return result
 
 
@@ -69,12 +70,15 @@ def reviewers(case, config, today):
     if case["state"] != "pending" or case["deadline"] <= today:
         return []
     route = case["proposal"]["route"]
+    inactive=config.get("_inactive",{})
+    if any(x in inactive for x in [case["employee_id"],*route]):return []
     principal = route[case["step"]]
     sub = config.get("delegate", {}).get(principal, {})
     who = sub.get("delegate")
     if (
         who
         and sub["starts"] <= str(today) <= sub["ends"]
+        and who not in inactive
         and who not in [case["employee_id"], case["signer"], *route]
     ):
         return [principal, who]

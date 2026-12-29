@@ -35,6 +35,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       MIGRATION_PASSWORD: ${MIGRATION_PASSWORD:?Set MIGRATION_PASSWORD}
       WORKFLOW_DB_PASSWORD: ${WORKFLOW_DB_PASSWORD:-}
+      WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:-}
       TICKET_DB_PASSWORD: ${TICKET_DB_PASSWORD:-}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}
       MCP_DB_PASSWORD: ${MCP_DB_PASSWORD:?Set MCP_DB_PASSWORD}
@@ -46,7 +47,7 @@ services:
       migrate:
         condition: service_completed_successfully
     environment:
-      WORKFLOW_DB_PASSWORD: ${WORKFLOW_DB_PASSWORD:-}
+      WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:-}
     command: ["python", "-m", "app.leave_worker"]
     restart: unless-stopped
     healthcheck:

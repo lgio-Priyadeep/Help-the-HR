@@ -15,7 +15,7 @@ import start
 
 
 def create(employee, *args):
-    result = start.compose("run", "--rm", "-T", "--no-deps", "migrate", "python", "-m", "db.accounts",
+    result = start.compose("run", "--rm", "-T", "--no-deps", "-e","DISPOSABLE=yes","migrate", "python", "-m", "tests.fixture_account",
                            "create", employee, *args, capture=True)
     return result.strip().split()[-1]
 

@@ -7,7 +7,7 @@ from app import tickets
 
 
 def notify(db, recipient, message):
-    db.execute("INSERT INTO staff_notice(recipient,message) VALUES (%s,%s)", (recipient, message))
+    db.execute("INSERT INTO staff_notice(recipient,message) SELECT employee_id,%s FROM life_person WHERE employee_id=%s AND life_access(employee_id,epoch)", (message, recipient))
 
 
 def local_queue():
@@ -23,7 +23,7 @@ def overview(db, actor, today, hr, calendar_version=0):
     members = db.execute("""SELECT s.employee_id,manager,revision,allocated_days,used_days,is_hr
         FROM staff_account s LEFT JOIN leave_balance b
         ON b.employee_id=s.employee_id AND leave_year=%s
-        WHERE %s OR manager=%s ORDER BY s.employee_id""", (today.year, hr, actor)).fetchall()
+        WHERE %s OR (manager=%s AND EXISTS(SELECT 1 FROM life_person p WHERE p.employee_id=s.employee_id AND life_access(p.employee_id,p.epoch))) ORDER BY s.employee_id""", (today.year, hr, actor)).fetchall()
     if not members:
         return result
     report = {}
@@ -39,7 +39,7 @@ def overview(db, actor, today, hr, calendar_version=0):
             (d->>'calendar')::bigint rule_id,d->>'kind' change,
             (greatest(0,(proposal->>'base')::int-coalesce((approved->>'base')::int,0))
             +greatest(0,(proposal->>'carry')::int-coalesce((approved->>'carry')::int,0)))/2.0 incremental
-        FROM leave_display c CROSS JOIN LATERAL (
+        FROM lifecycle_leave c CROSS JOIN LATERAL (
           SELECT approved,'approved' WHERE approved IS NOT NULL
           UNION ALL SELECT proposal,'pending' WHERE deadline>%s
           UNION ALL SELECT display,CASE WHEN state='pending' THEN 'expired' ELSE state END
@@ -109,6 +109,9 @@ def edit_staff(db, actor, body, today):
     if body.manager != managers[employee]:
         if commitments["n"]:
             raise HTTPException(409, "Decide or withdraw pending requests before changing manager.")
+        from app.lifecycle import transfer_tasks,validate_task_transfer
+        validate_task_transfer(db,employee,body.manager)
+        transfer_tasks(db,employee,managers[employee],body.manager,actor)
         changes.append(f"Manager {managers[employee] or 'unassigned'} → {body.manager or 'unassigned'}")
         if body.manager:
             notify(db, body.manager, f"{employee} now reports to you.")

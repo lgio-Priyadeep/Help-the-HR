@@ -27,8 +27,15 @@ def migrate():
                                                     os.environ["POSTGRES_PASSWORD"]]:
                 raise ValueError("Workflow credentials must be distinct")
             roles.append(("workflow_writer", "WORKFLOW_DB_PASSWORD"))
+            worker = os.getenv("WORKER_DB_PASSWORD")
+            if not worker or worker in [ticket, *(os.environ[k] for _, k in roles), os.environ["POSTGRES_PASSWORD"]]:
+                raise ValueError("Set a distinct worker password with --enable-workflow")
+            roles.append(("lifecycle_worker","WORKER_DB_PASSWORD"))
         if ticket:
             roles.append(("ticket_writer", "TICKET_DB_PASSWORD"))
+        for unused in {"workflow_writer","lifecycle_worker","ticket_writer"} - {r for r,_ in roles}:
+            if conn.execute("SELECT FROM pg_roles WHERE rolname=%s",(unused,)).fetchone() is not None:
+                conn.execute(sql.SQL("ALTER ROLE {} NOLOGIN").format(sql.Identifier(unused)))
         for role, key in roles:
             exists = conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchone()
             command = "ALTER" if exists else "CREATE"
@@ -54,6 +61,9 @@ def migrate():
             conn.execute("""CREATE OR REPLACE VIEW annual_lookup AS SELECT employee_id,leave_year,
                 allocated_days-used_days AS remaining,updated_at FROM leave_balance""")
             conn.execute("GRANT SELECT ON annual_lookup TO leave_reader")
+
+        if os.getenv("WORKFLOW_DB_PASSWORD") or conn.execute("SELECT coalesce(to_regclass('life_person'),to_regclass('lifecycle_install'))").fetchone()[0]:
+            conn.execute((ROOT / "008_lifecycle.sql").read_text())
 
 
 if __name__ == "__main__":

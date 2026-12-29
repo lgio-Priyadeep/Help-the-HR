@@ -261,3 +261,17 @@ dialog .actions { margin-top: 24px; }
 .dates select { display:block; width:100%; padding:10px; font:inherit; background:var(--paper); color:var(--ink); border:1px solid var(--field); border-radius:var(--radius); }
 #rules input[type=checkbox] { width:auto; display:inline; margin-inline:10px; }
 #leave-events article, #request-list article { overflow-wrap:anywhere; }
+
+#life-panel { padding: 1rem 0; overflow-wrap: anywhere; }
+.life-nav, .life-fields { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center; }
+.life-nav button { font-size: .9rem; padding: .55rem .8rem; min-height: 42px; }
+.life-nav input { max-width: 14rem; }
+.life-fields label { flex: 1 1 13rem; min-width: 0; }
+.life-fields :is(input, select) { display: block; width: 100%; max-width: 100%; padding: .55rem; margin-top: .4rem; }
+.life-fields input[type=checkbox] { width: 1.3rem; height: 1.3rem; }
+.life-editor:not(:empty), .life-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; margin-top: .9rem; }
+.life-editor:not(:empty) { background: var(--sky); }
+.life-editor h3 { margin-top: 0; }
+.life-info { white-space: pre-line; color: var(--muted); font-size: .9rem; }
+.life-state { display: inline-block; margin-left: .75rem; background: var(--sky); padding: .2rem .5rem; border-radius: .3rem; font-size: .85rem; }
+.life-late { color: #98271d; font-weight: bold; }

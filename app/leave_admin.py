@@ -135,3 +135,14 @@ def apply(db, actor, body, today, summary):
         if subject:
             management.notify(db, subject, "Leave settings updated.")
     ledger.event(db, actor, subject, action, summary, operation=body.operation)
+
+def validate_transfer(db,employee,manager,today):
+    staff={r["employee_id"]:r for r in db.execute("SELECT employee_id,manager,is_hr FROM staff_account")}
+    former=staff[employee]["manager"]
+    management.validate_manager({k:v["manager"] for k,v in staff.items()},employee,manager)
+    if manager==former:return
+    require(not any(r["proposal"] for r in ledger.cases(db,employee,today)), "Settle pending requests first.")
+    routes=ledger.rules(db,today).get("route",{})
+    require(not manager or routes.get(employee,{}).get("second")!=manager,"Choose distinct approvers.")
+    if former and not staff[former]["is_hr"] and not any(v["manager"]==former and k!=employee for k,v in staff.items()):
+        require(not any(r.get("second")==former for r in routes.values()),"Replace second-level assignments first.")

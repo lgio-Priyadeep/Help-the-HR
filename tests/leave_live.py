@@ -36,7 +36,7 @@ def assert_balance(result, days, timestamp):
 
 def timestamp():
     with connect("leave_reader", "MCP_DB_PASSWORD") as conn:
-        return conn.execute("SELECT updated_at FROM leave_balance WHERE employee_id=%s AND leave_year=%s",
+        return conn.execute("SELECT updated_at FROM annual_lookup WHERE employee_id=%s AND leave_year=%s",
                             ("E102", YEAR)).fetchone()[0]
 
 

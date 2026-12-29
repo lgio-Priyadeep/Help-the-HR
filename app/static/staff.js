@@ -22,6 +22,7 @@ function staffSession(employee, tab) {
   revision++;
   staffTab = tab;
   staffActor = employee;
+  resetWorkplace();
   staff.removeAttribute("aria-busy");
   byId("refresh").disabled = false;
   logout.hidden = !employee;
@@ -241,6 +242,7 @@ async function updateDesk(change) {
     if (current !== revision) return;
     showLedger(data);
     showManagement(data);
+    if (byId("workplace").open) openWorkplace();
     message.textContent = saved ? "Saved. Your records are up to date." : "";
     if (recent.open) loadHistory();
   } catch (error) {

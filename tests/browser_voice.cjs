@@ -89,7 +89,8 @@ async function run() {
   }
 }
 
-run().catch(error => {
+module.exports={record};
+if(require.main===module)run().catch(error => {
   console.error(error.message);
   process.exitCode = 1;
 });

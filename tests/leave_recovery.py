@@ -9,7 +9,7 @@ import os
 from fastapi import HTTPException
 from app import ledger, workflow, leave_worker
 from app.main import Submission, PolicyEdit, Decision, Records
-from db.accounts import provision
+from tests.fixture_account import provision
 from db.migrate import connect
 from tests.leave_races import preview, commit
 

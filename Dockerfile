@@ -5,6 +5,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 RUN pip install --no-cache-dir --timeout 120 mcp==1.30.0 && pip check
 RUN pip install --no-cache-dir --timeout 120 faster-whisper==1.2.1 && pip check
+RUN pip install --no-cache-dir Pillow==11.3.0 && pip check
 COPY app/ app/
 COPY mcp_server/ mcp_server/
 COPY db/ db/

@@ -12,7 +12,7 @@ assert.equal(config.environment.MODEL_PROVIDER, "local");
 assert.equal(config.environment.TICKET_PROVIDER, "mock");
 assert.equal(config.ports[0].published.toString(), url.port);
 function create(id, ...args) {
-  return compose("run", "--rm", "-T", "--no-deps", "migrate", "python", "-m", "db.accounts",
+  return compose("run", "--rm", "-T", "--no-deps", "-e","DISPOSABLE=yes","migrate", "python", "-m", "tests.fixture_account",
                  "create", id, ...args).trim().split(/\s+/).pop();
 }
 

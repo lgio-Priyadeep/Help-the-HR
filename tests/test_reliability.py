@@ -123,7 +123,7 @@ class ReadinessTests(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.dict(os.environ, {"MODEL_PROVIDER": "local", "MCP_SERVICE_SECRET": "fixture",
                           "MODEL_NAME": "", "EMBEDDING_PROVIDER": "", "EMBEDDING_MODEL": ""}))
-        self.enterContext(patch.dict(os.environ, TICKET_DB_PASSWORD=""))
+        self.enterContext(patch.dict(os.environ, TICKET_DB_PASSWORD="", WORKFLOW_DB_PASSWORD=""))
         self.enterContext(patch("app.main.policy_connection"))
         self.publication = self.enterContext(patch("app.main.publication", return_value=(1, 0.0)))
         self.get = self.enterContext(patch("app.main.httpx.get"))
@@ -187,6 +187,15 @@ class ReadinessTests(unittest.TestCase):
                 release.set()
             self.assertTrue(finished.wait(2))
             lookup.assert_not_called()
+
+    def test_workflow_readiness_tracks_enabled_database(self):
+        with patch("app.workflow.connect", side_effect=psycopg.OperationalError("private detail")) as connect:
+            self.assertEqual(self.client.get("/health").status_code, 200)
+            connect.assert_not_called()
+            with patch.dict(os.environ, WORKFLOW_DB_PASSWORD="fixture"):
+                failed = self.client.get("/health")
+                self.assertEqual(failed.status_code, 503)
+                self.assertEqual(failed.json()["detail"], "Staff database unavailable")
 
     def test_ticket_readiness_tracks_enabled_database(self):
         with patch("app.tickets.connect", side_effect=psycopg.OperationalError("private detail")) as connect:

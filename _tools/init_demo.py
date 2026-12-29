@@ -23,11 +23,10 @@ def main():
             parser.error("Expected an existing private .env file")
         with target.open("r+b") as f:
             original = f.read()
-            if re.search(rb"(?m)^\s*(?:export\s+)?" + name + rb"\b", original):
-                print("Existing database setting left unchanged")
-                return
-            f.write(b"\n" + name + b"=" + secrets.token_hex(32).encode() + b"\n")
-        print("Added", name.decode())
+            for setting in ([name,b"WORKER_DB_PASSWORD"] if args.enable_workflow else [name]):
+                if not re.search(rb"(?m)^\s*(?:export\s+)?" + setting + rb"\b",original):
+                    f.write(b"\n"+setting+b"="+secrets.token_hex(32).encode()+b"\n")
+                    print("Added",setting.decode())
         return
     if target.exists():
         parser.error("Existing .env left unchanged")
@@ -40,7 +39,7 @@ def main():
     if args.local:
         values["MODEL_PROVIDER"] = "local"
     for name in ("POSTGRES_PASSWORD", "MIGRATION_PASSWORD", "APP_DB_PASSWORD",
-                 "MCP_DB_PASSWORD", "TICKET_DB_PASSWORD", "WORKFLOW_DB_PASSWORD", "MCP_SERVICE_SECRET"):
+                 "MCP_DB_PASSWORD", "TICKET_DB_PASSWORD", "WORKFLOW_DB_PASSWORD", "WORKER_DB_PASSWORD", "MCP_SERVICE_SECRET"):
         values[name] = secrets.token_hex(32)
     lines = (repo / ".env.example").read_text(encoding="utf-8").splitlines()
     for i, line in enumerate(lines):

@@ -10,6 +10,7 @@ POLICY = {"policy_document", "policy_chunk", "embedding_profile", "policy_embedd
 
 
 def check_role(conn, role, allowed):
+    conn.rollback()
     conn.autocommit = True
     assert conn.execute("SELECT current_user").fetchone() == (role,)
     assert not conn.execute("""
@@ -87,7 +88,7 @@ def check_seeds_and_mcp_role():
     check_ticket_role()
     print("Two seed runs agree including timestamps and 12 remaining days")
     with connect("leave_reader", "MCP_DB_PASSWORD") as conn:
-        check_role(conn, "leave_reader", {"leave_balance"})
+        check_role(conn, "leave_reader", set() if conn.execute("SELECT to_regclass('lifecycle_install')").fetchone()[0] else {"leave_balance"})
 
 
 def check_app():

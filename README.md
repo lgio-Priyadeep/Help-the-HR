@@ -62,12 +62,19 @@ Run `python3 -I _tools/import_policy.py handbook-commute v1 ../commute.md` and r
 
 Fresh launcher installations include workflows. For a checkout with an older generated `.env`, run `python3 -I _tools/init_demo.py --enable-workflow` once, then restart with the launcher. On Windows use `py -3.12` in place of `python3`. The upgrade adds a missing password and leaves existing entries alone. An explicitly blank `WORKFLOW_DB_PASSWORD` disables staff accounts.
 
-In a clean terminal at the checkout root, create a manager first and then a direct report. These commands work on all three hosts with the running Compose project. Each prints a private key once. Save the keys separately and keep them out of logs, screenshots and Git.
+On an empty installation, bootstrap HR from a trusted terminal. For each operation replace OP_ID with a fresh UUID (generate one with `python3 -c "import uuid; print(uuid.uuid4())"`). Replace REV with the current employee revision shown under **My workplace**. Save keys privately. A retry with the same arguments and operation ID never prints a second key.
 
 ```sh
-docker compose run --rm --no-deps migrate python -m db.accounts create E201
-docker compose run --rm --no-deps migrate python -m db.accounts create E202 --manager E201 --days 15
+docker compose run --rm --no-deps migrate python -m db.accounts bootstrap E201 --operation OP_ID --reason verified
 ```
+
+Sign in as E201. Under **My workplace**, add a department and designation, reserve E202 with E201 as manager, today's UTC start date and 15 annual days. Complete the HR preparation task and mark the hire ready. Review each change before confirming it. Then run the following operator command.
+
+```sh
+docker compose run --rm --no-deps migrate python -m db.accounts activate E202 --operation OP_ID --reason verified --revision REV
+```
+
+Activation opens induction and handbook tasks. HR uploads a fictional handbook PNG and publishes it. E202 acknowledges the document and E201 completes manager induction. Resolve any required equipment tasks before HR finishes onboarding. Employees can ask “Show my tasks” or “When is my probation due?” in chat or speech. All changes require the forms or operator CLI.
 
 1. Enter the E202 key under **Staff sign-in key**. Choose a future weekday and confirm **Request leave**. Pending days reduce availability immediately. The current balance changes on approval.
 2. Sign out and use the E201 key. Open **Requests and decisions** to approve or decline. An employee can withdraw a pending request before a decision. A top-level manager without an approver can only review requests.
@@ -78,14 +85,14 @@ The staff calendar covers the current UTC year. Annual leave starts at 20 days u
 
 Ask “What is my sick leave balance?” or “Can I take casual leave on Friday AM?” Try “Make it PM” before selecting **Review dates**. Chat and voice never submit leave. Check the transcript, type the question if recognition differs and confirm in the form. Annual balance answers include unexpired carry before pending holds. The planner checks credit against your chosen dates.
 
-IDs use E and three digits. E102 and E103 are reserved. To replace a lost key, run `docker compose run --rm --no-deps migrate python -m db.accounts rotate E202`. Existing sessions last up to 30 minutes. Restart the app to end them immediately. Use one signed-in tab per browser profile. Reloading a staff page requires a new sign-in.
+IDs use E and three digits. E102 and E103 are reserved. To replace a lost key, run `docker compose run --rm --no-deps migrate python -m db.accounts rotate E202 --operation OP_ID --reason replacement --revision REV`. Rotation invalidates old sessions. Sessions otherwise last up to 30 minutes. Restart the app to end them immediately. Use one signed-in tab per browser profile. Reloading a staff page requires a new sign-in.
 
 ## Manage staff and review leave
 
 After enabling staff workflows, run the launcher to migrate the database. Existing accounts keep their roles and data. The operator can issue a new HR key with a free staff ID.
 
 ```sh
-docker compose run --rm --no-deps migrate python -m db.accounts create E203 --hr
+docker compose run --rm --no-deps migrate python -m db.accounts bootstrap E203 --operation OP_ID --reason verified
 ```
 
 - **Staff** can open **Notifications** for leave activity, assignment and allocation changes, and ticket updates from the HR dashboard. Choose **Refresh** for new entries. The inbox loads 50 entries at a time with unread first. Marking one read persists across sign-ins. Delivery is in the app only.

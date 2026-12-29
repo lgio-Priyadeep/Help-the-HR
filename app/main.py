@@ -20,7 +20,7 @@ from langsmith import tracing_context
 from pydantic import field_validator, BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import conversation, guides, tour, voice, tickets, workflow
+from app import documents, lifecycle, access, conversation, guides, tour, voice, tickets, workflow
 from app.handbook import Handbook
 from app.deadline import question_budget
 from app.graph import Answer, build_graph
@@ -39,6 +39,7 @@ VOICE_QUEUE_SECONDS = 15
 async def lifespan(app):
     app.state.sessions = {}
     app.state.voice_slot = asyncio.Lock()
+    app.state.scans=asyncio.Semaphore(2)
     app.state.providers = create_providers()
     app.state.catalog = Catalog()
     app.state.handbook = Handbook()
@@ -100,6 +101,8 @@ def health():
         if os.getenv("WORKFLOW_DB_PASSWORD"):
             stage = "Staff database"
             with workflow.connect() as conn:
+                if not conn.execute("SELECT version FROM lifecycle_install WHERE version=5").fetchone() or conn.execute("SELECT 1 FROM staff_account s LEFT JOIN life_person p USING(employee_id) WHERE p.employee_id IS NULL LIMIT 1").fetchone():
+                    raise ValueError("Lifecycle upgrade incomplete")
                 conn.execute("SELECT employee_id,manager,is_hr,revision FROM staff_account LIMIT 0")
                 conn.execute("SELECT id,state FROM leave_display LIMIT 0")
                 conn.execute("SELECT id,seen FROM staff_notice LIMIT 0")
@@ -160,7 +163,7 @@ async def login(request: Request, response: Response):
     return await begin_session(request, response, "E102")
 
 
-async def begin_session(request, response, actor, practice=None):
+async def begin_session(request, response, actor, practice=None, epoch=None):
     sessions = request.app.state.sessions
     now = monotonic()
     for key, session in list(sessions.items()):
@@ -175,7 +178,7 @@ async def begin_session(request, response, actor, practice=None):
         await run_in_threadpool(invalidate)
     token = secrets.token_urlsafe(32)
     tab = secrets.token_urlsafe(24) if actor != "E102" else ""
-    sessions[token] = tickets.Session(actor, monotonic() + SESSION_SECONDS, tab=tab, tour=practice)
+    sessions[token] = tickets.Session(actor, monotonic() + SESSION_SECONDS, tab=tab, tour=practice,epoch=epoch)
     if tab:
         response.headers["X-Staff-Tab"] = tab
     response.set_cookie(session_cookie(request), token, max_age=SESSION_SECONDS,
@@ -198,10 +201,16 @@ def active_session(request: Request):
     return session
 
 
+async def staff_access(session):
+    if session.epoch is not None:
+        await run_in_threadpool(access.check,session)
+
+
 def finish(request, session, response, result, turn):
     if active_session(request) is not session:
         raise HTTPException(401, "Please sign in.")
     response.headers["Cache-Control"] = "no-store"
+    if session.epoch is not None and turn!=session.turn:raise HTTPException(409,"Please ask again.")
     if turn == session.turn:
         session.context = result.get("context", {})
     elif session.tour:
@@ -237,6 +246,7 @@ async def bounded_question(callback, *args):
 @app.post("/ask")
 async def ask(request: Request, response: Response, body: Question) -> Answer:
     session = active_session(request)
+    await staff_access(session)
 
     session.turn += 1
     turn = session.turn
@@ -244,9 +254,11 @@ async def ask(request: Request, response: Response, body: Question) -> Answer:
     def run_typed_question():
         if active_session(request) is not session:
             raise HTTPException(401, "Please sign in.")
+        access.check(session)
         return converse(body.question, session)
 
     result = await bounded_question(run_typed_question)
+    await staff_access(session)
     finish(request, session, response, result, turn)
     return result["answer"]
 
@@ -254,6 +266,7 @@ async def ask(request: Request, response: Response, body: Question) -> Answer:
 @app.post("/voice")
 async def spoken(request: Request, response: Response):
     session = active_session(request)
+    await staff_access(session)
     token = request.cookies.get(session_cookie(request))
     sessions = request.app.state.sessions
 
@@ -270,6 +283,7 @@ async def spoken(request: Request, response: Response):
             return run_question("", session[0])
         if not text.strip():
             raise HTTPException(422, "No speech detected. Check your microphone and record again, or type your question.")
+        access.check(session)
         return converse(text, session)
 
     data = bytearray()
@@ -286,6 +300,7 @@ async def spoken(request: Request, response: Response):
 
     def transcribe_if_active():
         require_same_session()
+        access.check(session)
         return voice.transcribe(samples)
 
     # Whisper runs serially. Queue outside the shared worker pool so typed
@@ -304,6 +319,7 @@ async def spoken(request: Request, response: Response):
     finally:
         del samples
     result = await bounded_question(run_spoken_question, text)
+    await staff_access(session)
     finish(request, session, response, result, turn)
     # Only a normalized, successfully masked graph input may appear on screen.
     return {**result["answer"].model_dump(), "transcript": voice.display_transcript(result)}
@@ -336,6 +352,7 @@ class Status(TicketAction):
 @app.post("/tickets")
 async def ticket(request: Request, body: Annotated[Preview | Change | Status, Body(discriminator="action")]):
     session = active_session(request)
+    await staff_access(session)
     if session.tour:
         raise HTTPException(403, "Use practice tickets.")
     require_local(request, "x-ticket-action")
@@ -348,12 +365,12 @@ async def ticket(request: Request, body: Annotated[Preview | Change | Status, Bo
     return await handle_ticket(request, session, token, body, check)
 
 
-def require_local(request, header):
+def require_local(request, header, content_type="application/json"):
     host = request.headers.get("host", "")
     if (not re.fullmatch(r"(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?", host)
             or request.headers.get("origin") != f"{request.url.scheme}://{host}"
             or request.headers.get(header) != "1"
-            or request.headers.get("content-type", "").split(";")[0] != "application/json"):
+            or request.headers.get("content-type", "").split(";")[0] != content_type):
         raise HTTPException(403, "Use the local helpdesk.")
 
 
@@ -367,6 +384,7 @@ async def handle_ticket(request, session, token, body, check):
     try:
         data = await asyncio.shield(task)
         check()
+        await staff_access(session)
         return JSONResponse(data, headers={"Cache-Control": "no-store"})
     except HTTPException:
         raise
@@ -382,10 +400,11 @@ class StaffLogin(TicketAction):
 async def staff_login(request: Request, response: Response, body: StaffLogin):
     require_local(request, "x-staff-action")
     try:
-        actor = await run_in_threadpool(workflow.authenticate, body.key)
+        (actor, epoch) = await run_in_threadpool(workflow.authenticate, body.key)
     except psycopg.Error:
         raise HTTPException(503, "Staff sign-in temporarily unavailable.") from None
-    return await begin_session(request, response, actor)
+    await run_in_threadpool(access.check,tickets.Session(actor,0,epoch=epoch))
+    return await begin_session(request,response,actor,epoch=epoch)
 
 
 @app.post("/logout")
@@ -538,7 +557,7 @@ class QueueAction(TicketAction):
 @app.post("/staff/preview")
 @app.post("/staff")
 def staff(request: Request, response: Response,
-          body: Annotated[View | Records | Submission | Reschedule | Cancellation | Decision | AllocationEdit | CalendarEdit | DelegateEdit | RouteEdit | PolicyEdit | StaffEdit | MarkRead | QueueAction, Body(discriminator="action")]):
+          body: Annotated[lifecycle.Command | lifecycle.People | View | Records | Submission | Reschedule | Cancellation | Decision | AllocationEdit | CalendarEdit | DelegateEdit | RouteEdit | PolicyEdit | StaffEdit | MarkRead | QueueAction, Body(discriminator="action")]):
     require_local(request, "x-staff-action")
     session = active_session(request)
     if not session.tab or session.tour:
@@ -552,7 +571,18 @@ def staff(request: Request, response: Response,
     try:
         with session.lock:
             check()
-            if body.action in ("events","inbox"):
+            access.check(session)
+            if request.url.path=="/staff/preview" and body.action in ("read","start","resolve","people","history","dashboard","events","inbox"):
+                raise HTTPException(422,"Select a command to review.")
+            if body.action=="people":
+                data=lifecycle.view(session,body)
+            elif body.action=="lifecycle":
+                preview=request.url.path=="/staff/preview"
+                data=lifecycle.change(session,body,check,preview)
+                if not preview:
+                    session.turn+=1
+                    session.context={}
+            elif body.action in ("events","inbox"):
                 data = workflow.records(session.actor,body)
             elif body.action == "history":
                 data = workflow.history(session.actor)
@@ -566,12 +596,15 @@ def staff(request: Request, response: Response,
                     except ValueError:
                         raise HTTPException(422, "Choose valid calendar dates.") from None
                 preview = request.url.path == "/staff/preview"
-                data = workflow.change(session.actor, body, check, session.tab, preview)
+                data = workflow.change(session.actor, body, check, session.tab, preview,session.epoch)
                 if not preview:
                     session.turn += 1
                     session.context = {}
             check()
+            access.check(session)
             return data
+    except (psycopg.IntegrityError,psycopg.errors.LockNotAvailable):
+        raise HTTPException(409,"Records changed. Refresh and review.") from None
     except psycopg.Error:
         raise HTTPException(503, "Service unavailable. Refresh your records before retrying.") from None
 
@@ -606,3 +639,47 @@ def setup():
                              tickets="disabled" if not os.getenv("TICKET_DB_PASSWORD") else
                              "local" if os.getenv("TICKET_PROVIDER", "mock") == "mock" else "external"),
                         headers={"Cache-Control": "no-store"})
+
+
+@app.exception_handler(psycopg.Error)
+async def lifecycle_failure(request,exc):
+    if isinstance(exc,(psycopg.IntegrityError,psycopg.errors.LockNotAvailable)):
+        return JSONResponse({"detail":"Records changed. Refresh and review."},409)
+    return JSONResponse({"detail":"Records unavailable. Refresh before retrying."},503)
+
+def doc_session(request,content):
+    if content=="image/png" and request.headers.get("content-type","").split(";")[0]!=content:
+        raise HTTPException(415,"Upload a PNG.")
+    require_local(request,"x-staff-action",content)
+    session=active_session(request)
+    if session.epoch is None:raise HTTPException(403,"Staff only.")
+    def check():
+        if active_session(request) is not session:raise HTTPException(401,"Sign in again.")
+    return session,check
+
+@app.post("/staff/documents/stage")
+async def document_stage(request:Request,response:Response):
+    response.headers["Cache-Control"]="no-store"
+    session,check=doc_session(request,"image/png")
+    try:ident=UUID(request.headers.get("x-requirement",""))
+    except ValueError:raise HTTPException(422,"Select a requirement.") from None
+    if app.state.scans.locked():raise HTTPException(503,"Scan service busy.")
+    async with app.state.scans:
+        rev=await run_in_threadpool(documents.check_stage,session,ident)
+        content=bytearray()
+        async for chunk in request.stream():
+            if len(content)+len(chunk)>documents.LIMIT:raise HTTPException(413,"Maximum 5 MiB.")
+            content.extend(chunk)
+        check()
+        return await run_in_threadpool(documents.stage,session,ident,rev,content,check)
+
+class Download(TicketAction):
+    id:str
+    version:Annotated[int,Field(ge=1,le=2147483647)]
+
+@app.post("/staff/documents/download")
+def document_download(request:Request,body:Download):
+    session,check=doc_session(request,"application/json")
+    try:ident=UUID(body.id)
+    except ValueError:raise HTTPException(422,"Select a requirement.") from None
+    with session.lock:return documents.download(session,ident,body.version,check)

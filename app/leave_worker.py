@@ -6,7 +6,7 @@ import logging
 import sys
 import time
 import psycopg
-from app import ledger, management, workflow
+from app import ledger, management, workflow,lifecycle_worker
 
 DEFAULT = dict(annual=40, casual=0, earned=0, sick=0, cap=10, expiry="03-31")
 
@@ -100,37 +100,41 @@ def maintain(db, employee, today, now):
 
 
 def run():
-    with workflow.connect() as db:
+    life_failures=lifecycle_worker.run()
+    with workflow.connect(worker=True) as db:
         users = db.execute("SELECT employee_id FROM staff_account ORDER BY employee_id").fetchall()
     failures = 0
     for user in users:
         employee = user["employee_id"]
         try:
-            with workflow.connect() as db:
+            with workflow.connect(worker=True) as db:
                 db.execute("SELECT pg_advisory_xact_lock_shared(4101,0)")
                 db.execute("SELECT pg_advisory_xact_lock(4100,%s)", (int(employee[1:]),))
                 today = workflow.today_utc(db)
-                maintain(db, employee, today, db.execute("SELECT clock_timestamp() n").fetchone()["n"])
+                if db.execute("SELECT 1 FROM life_person WHERE employee_id=%s AND life_access(employee_id,epoch)",(employee,)).fetchone():
+                    maintain(db, employee, today, db.execute("SELECT clock_timestamp() n").fetchone()["n"])
+                    if not db.execute("SELECT 1 FROM life_person WHERE employee_id=%s AND life_access(employee_id,epoch)",(employee,)).fetchone():
+                        raise RuntimeError("Access ended")
                 if today != workflow.today_utc(db):
                     raise RuntimeError("Date changed")
         except (psycopg.Error, RuntimeError, ValueError):
             logging.error("Maintenance transaction failed")
             failures += 1
-    with workflow.connect() as db:
+    with workflow.connect(worker=True) as db:
         db.execute(
             """INSERT INTO leave_job VALUES('worker',clock_timestamp(),%s) ON CONFLICT(name)
            DO UPDATE SET finished=excluded.finished,failures=excluded.failures""",
             (failures,),
         )
-    return failures
+    return failures+life_failures
 
 
 if __name__ == "__main__":
     if "--health" in sys.argv:
-        with workflow.connect() as db:
-            result = db.execute("""SELECT finished,failures,clock_timestamp()-finished AS lag,
-              finished>clock_timestamp()-interval '30 minutes' AND failures=0 ok
-              FROM leave_job WHERE name='worker'""").fetchone()
+        with workflow.connect(worker=True) as db:
+            result = db.execute("""SELECT count(*)=2 AND bool_and(finished>clock_timestamp()-interval '30 minutes' AND failures=0)
+              AND EXISTS(SELECT 1 FROM lifecycle_install WHERE version=5) ok
+              FROM leave_job WHERE name IN ('worker','lifecycle')""").fetchone()
             print(result)
             sys.exit(0 if result and result["ok"] else 1)
     while True:

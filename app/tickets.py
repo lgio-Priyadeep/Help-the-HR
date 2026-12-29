@@ -13,6 +13,7 @@ import psycopg
 from fastapi import HTTPException
 from psycopg.rows import dict_row
 
+from app import access
 from app.guards import redact
 from app.monday import configured
 
@@ -44,6 +45,7 @@ class Session:
     context: dict = field(default_factory=dict)
     turn: int = 0
     tour: object | None = None
+    epoch: int | None = None
 
     def __getitem__(self, index):
         return (self.actor, self.expiry)[index]
@@ -88,6 +90,7 @@ def destination_key(destination):
 @contextmanager
 def locked(key):
     with connect() as db:
+        if os.getenv("WORKFLOW_DB_PASSWORD"): access.lock(db)
         db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", ("|".join(key),))
         yield db
 
@@ -168,6 +171,7 @@ def action(session, token, body, check_session):
         key = (session.actor, offer.topic, destination_key(offer.destination))
         handle, owner = digest(body.offer), digest(token)
         with locked(key) as db:
+            if session.epoch is not None: access.verify(db,session.actor,session.epoch)
             # Lock before evaluating the wall clock, including on a preview replay.
             db.execute("""SELECT offer FROM ticket_intent WHERE (actor,topic,destination_key)=(%s,%s,%s)
                 AND state='pending' FOR UPDATE""", key)
@@ -195,6 +199,7 @@ def action(session, token, body, check_session):
             state = "cancelled" if body.action == "cancel" else ("sending" if board else "success")
             item = mock_reference(row["title"]) if state == "success" else None
             check_session()
+            if session.epoch is not None: access.verify(db,session.actor,session.epoch)
             row = db.execute("""UPDATE ticket_intent SET state=%s,item=%s,changed=clock_timestamp()
                 WHERE offer=%s AND state='pending' AND expires>clock_timestamp() RETURNING *""",
                 (state, item, handle)).fetchone()
@@ -205,15 +210,16 @@ def action(session, token, body, check_session):
             if state != "sending":
                 return result(row, board)
     # Exit both the transaction and session lock before any external I/O.
-    return dispatch(row, board)
+    return dispatch(row, board,session.epoch) if session.epoch is not None else dispatch(row, board)
 
 
 def row_key(row):
     return row["actor"], row["topic"], row["destination_key"]
 
 
-def transition(row, state, *, reserve=False, item=None, link=None):
+def transition(row, state, *, reserve=False, item=None, link=None,epoch=None):
     with locked(row_key(row)) as db:
+        if epoch is not None: access.verify(db,row["actor"],epoch)
         updated = db.execute("""UPDATE ticket_intent SET state=%s, changed=clock_timestamp(),
             dispatch_started=dispatch_started OR %s, item=coalesce(item,%s), link=coalesce(link,%s)
             WHERE operation=%s AND state=%s AND dispatch_started=%s AND item IS NOT DISTINCT FROM %s
@@ -223,12 +229,12 @@ def transition(row, state, *, reserve=False, item=None, link=None):
         return updated
 
 
-def dispatch(row, board):
+def dispatch(row, board,epoch=None):
     try:
         board.check()
     except Exception:
         return result(transition(row, "rejected"), board)
-    row = transition(row, "sending", reserve=True)
+    row = transition(row, "sending", reserve=True,epoch=epoch) if epoch is not None else transition(row, "sending", reserve=True)
     try:
         item = board.create(row)
         row = transition(row, "sending", item=item)
